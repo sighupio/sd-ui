@@ -1,0 +1,30 @@
+#!/usr/bin/env bats
+# Copyright (c) 2017-present SIGHUP s.r.l All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+
+# Unit tests of ci/build-image.sh: the argument checks that run before any docker call, so
+# no Docker or registry is needed.
+
+setup() {
+  SCRIPT="$BATS_TEST_DIRNAME/../../ci/build-image.sh"
+  SHA="0123456789abcdef0123456789abcdef01234567"
+}
+
+@test "PUSH=true without TAG is refused" {
+  run env PUSH=true TAG= SHA="$SHA" HEADLAMP_VERSION=v0.0.0 "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"PUSH=true requires TAG"* ]]
+}
+
+@test "missing HEADLAMP_VERSION is refused" {
+  run env -u HEADLAMP_VERSION SHA="$SHA" "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HEADLAMP_VERSION not set"* ]]
+}
+
+@test "empty HEADLAMP_VERSION is refused" {
+  run env HEADLAMP_VERSION= SHA="$SHA" "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HEADLAMP_VERSION not set"* ]]
+}

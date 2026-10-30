@@ -22,13 +22,15 @@ If you change infrastructure (RBAC, Capsule, auth), update the relevant docs und
 
 ## CI checks
 
-Every push, on any branch, runs the pipeline in [`.github/workflows/pipeline.yml`](../.github/workflows/pipeline.yml):
+Every push, on any branch, runs the Drone pipelines in [`.drone.yml`](../.drone.yml). Each step is a mise task, so you can run the same check locally:
 
-1. **Discover plugins**: builds a matrix of every `plugins/sd-*` plugin.
-2. **Lint** (parallel, per plugin): `npm ci`, `npm run tsc`, `npm run lint`.
-   _(Unit tests are wired up but commented out until tests are added.)_
-3. **Image**: builds the image with the `Dockerfile`, which compiles every plugin from source (`npm ci` + `npm run build`).
+1. **`lint`**, steps in parallel where possible:
+   - `mise run plugins-install`, then `mise run plugins-tsc` and `mise run plugins-lint` on every `plugins/sd-*` plugin;
+   - `mise run plugins-check-shared`: the files shared by every plugin (`sdSpec.ts`, `sdSpec.test.ts`) are identical;
+   - `mise run lint-scripts`: shellcheck on every script (`*.sh`, `*.bats`) under `ci/`, `dev/` and `tests/`;
+   - `mise run test-ci`: [bats](https://github.com/bats-core/bats-core) unit tests of the CI scripts in `ci/` (`tests/ci/*.bats`).
+2. **`image`**: `mise run image-build` builds the multi-arch image (`linux/amd64`, `linux/arm64`) on the Headlamp base image `HEADLAMP_VERSION` (`[env]` of `mise.toml`) with the `Dockerfile`, which compiles every plugin from source (`npm ci` + `npm run build`).
 
-A push only checks that every plugin lints and that the image builds; the image is published only for version tags. Your PR needs these checks green to be merged.
+A push only checks that every plugin lints and that the image builds; the image is published only for version tags (`mise run image-push`). Your PR needs these checks green to be merged.
 
 Releases are cut by maintainers, see [`MAINTENANCE.md`](../MAINTENANCE.md).

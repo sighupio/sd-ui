@@ -20,7 +20,7 @@
 # ============================================================================
 
 [tools]
-# Keep in sync with the node image in the Dockerfile and node-version in the pipeline
+# Keep in sync with the node image in the Dockerfile (the Drone pipeline uses this one)
 node = "22.17.0"
 kind = "0.33.0"
 ctlptl = "0.9.6"
@@ -32,8 +32,12 @@ kustomize = "5.6.0"
 k9s = "0.50.9"
 go = "1.24"
 shellcheck = "0.11.0"
+# Unit tests of the CI scripts (`mise run test-ci`)
+bats = "1.14.0"
 jq = "1.8.1"
 yq = "4.33.3"
+# Multi-arch image build (`mise run image-build`); Drone links it as the docker CLI plugin
+"aqua:docker/buildx" = "0.38.1"
 
 [env]
 # Headlamp version: the base image tag (registry.sighup.io/fury/headlamp) and the tag the
@@ -178,13 +182,6 @@ depends = ["plugins-build"]
 # Access Headlamp at https://headlamp.<NIP_DOMAIN>
 run = "tilt up"
 
-# === Image ===
-
-[tasks.image-build]
-description = "build the SD-UI image for the local platform, plugins compiled from source (like CI)"
-# Headlamp base image tag from HEADLAMP_VERSION ([env] above).
-run = 'docker build --build-arg HEADLAMP_VERSION="$HEADLAMP_VERSION" -t sd-ui:dev .'
-
 # === Plugin Build/Test/Lint ===
 # Each SD plugin (plugins/sd-*/) is an independent npm project.
 # headlamp-reevo-theme is pre-built and excluded from these tasks.
@@ -254,9 +251,29 @@ done
 # === Shell Scripts ===
 
 [tasks.lint-scripts]
-description = "shellcheck every shell script of the dev environments and the tests"
+description = "shellcheck every shell script of the dev environments, the CI and the tests"
 # Config: .shellcheckrc (source directives are relative to the script).
-run = "find dev tests -name '*.sh' -print0 | xargs -0 shellcheck"
+run = "find ci dev tests \\( -name '*.sh' -o -name '*.bats' \\) -print0 | xargs -0 shellcheck"
+
+# === CI (Drone, .drone.yml) ===
+# The pipeline runs these tasks, so every CI step can be reproduced locally.
+
+[tasks.test-ci]
+description = "unit tests of the CI scripts in ci/, bats (no Docker needed)"
+run = "bats -t tests/ci"
+
+[tasks.image-build]
+description = "build the sd-ui image with docker buildx (multi-arch by default), without pushing"
+# Env: IMAGE, PLATFORMS, TAG, SHA, see ci/build-image.sh. Headlamp base image tag from
+# HEADLAMP_VERSION ([env] above). A single platform (PLATFORMS=linux/arm64) is also loaded
+# into the local Docker.
+run = "./ci/build-image.sh"
+
+[tasks.image-push]
+description = "build and push the multi-arch sd-ui image of a version tag (TAG required)"
+# Requires a `docker login` to the registry. Image tags: ci/image-tags.sh.
+env = { PUSH = "true" }
+run = "./ci/build-image.sh"
 
 # === Desktop App Build ===
 # Builds Headlamp Electron desktop app for macOS with SD plugins bundled.

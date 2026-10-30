@@ -4,10 +4,10 @@ This document is for the SIGHUP Distribution UI maintainers. Here you will find 
 
 ## Releasing a new version
 
-Releases are fully automated by the pipeline in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml) and are triggered by pushing a version tag.
+Releases are fully automated by the Drone pipelines in [`.drone.yml`](.drone.yml) and are triggered by pushing a version tag.
 
 1. Be sure that the current state of the `main` branch is ready to be released.
-2. Write the release notes in `docs/releases/<tag>.md` (for example `docs/releases/v1.2.3.md`) and merge them into `main`.
+2. Write the release notes in `docs/releases/vX.Y.Z.md` (for example `docs/releases/v1.2.3.md`) and merge them into `main`. The release candidates use the same file: `v1.2.3-rc.1` takes its notes from `docs/releases/v1.2.3.md`. They are required: a tag without them fails in the `lint` pipeline, before any image is pushed.
 3. Tag `main` and push the tag:
    ```bash
    git tag v1.2.3
@@ -18,21 +18,24 @@ Tags must match `vX.Y.Z` (stable) or `vX.Y.Z-rc.N` (release candidate).
 
 ## What the pipeline does on a tag
 
-Besides the lint and build jobs that run on every push (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md#ci-checks)), a tag also runs:
+Besides the `lint` and `image` pipelines that run on every push (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md#ci-checks)), a tag also:
 
-1. **Build & push image**: assembles the Headlamp image with all plugins for `linux/amd64` and `linux/arm64` in a single multi-arch build and pushes it to `registry.sighup.io/fury/sd-ui`. CVE scanning and patching happen downstream in [container-image-sync](https://github.com/sighupio/container-image-sync), which publishes `registry.sighup.io/fury-secured/sd-ui`.
-2. **GitHub Release**: created from the tag.
+1. **Checks the release notes** (`lint` pipeline): `docs/releases/vX.Y.Z.md` must exist (`fury-release-notes-plugin`).
+2. **Builds & pushes the image** (`mise run image-push`): assembles the Headlamp image with all plugins for `linux/amd64` and `linux/arm64` in a single multi-arch build and pushes it to `registry.sighup.io/fury/sd-ui`. CVE scanning and patching happen downstream in [container-image-sync](https://github.com/sighupio/container-image-sync), which publishes `registry.sighup.io/fury-secured/sd-ui`.
+3. **Creates the GitHub Release** (`release` pipeline): created from the tag.
 
 | You push        | Image tags                           | GitHub Release                          |
 | --------------- | ------------------------------------ | --------------------------------------- |
 | `v1.2.3`        | `v1.2.3`, `latest`, `<sha>`          | **Release v1.2.3**                      |
 | `v1.2.3-rc.1`   | `v1.2.3-rc.1`, `<sha>` (no `latest`) | **Preview v1.2.3-rc.1** (pre-release)   |
 
-Release notes: if `docs/releases/<tag>.md` exists, it is used as the release body (with a Docker images section appended); otherwise GitHub auto-generates the notes from commit history.
+Release notes: `docs/releases/vX.Y.Z.md` is the release body, as it is, for the release and its release candidates (`fury-release-notes-plugin`, as in the other SIGHUP repositories).
+
+The pipelines need these Drone repository secrets: `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` (push to `registry.sighup.io`), `github_token` (GitHub Release).
 
 ## Bumping Headlamp
 
-Change `HEADLAMP_VERSION` in the `[env]` of `mise.toml`, nothing else: the `Dockerfile` base image tag (CI, Tilt, `onprem:image`, `image-build`) and the `desktop-build` tag are read from it. The tag must exist both as `registry.sighup.io/fury/headlamp:<version>` and in [kubernetes-sigs/headlamp](https://github.com/kubernetes-sigs/headlamp/tags).
+Change `HEADLAMP_VERSION` in the `[env]` of `mise.toml`, nothing else: the `Dockerfile` base image tag (`image-build` and `image-push`, which Drone runs, Tilt, `onprem:image`) and the `desktop-build` tag are read from it. The tag must exist both as `registry.sighup.io/fury/headlamp:<version>` and in [kubernetes-sigs/headlamp](https://github.com/kubernetes-sigs/headlamp/tags).
 
 ## Quick rules of thumb
 
