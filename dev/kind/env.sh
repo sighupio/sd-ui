@@ -31,6 +31,13 @@ export KIND_FURYCTL_CONFIG="$KIND_DIR/furyctl.yaml"
 export KUBECONFIG="$KIND_STATE_DIR/kubeconfig"
 
 ip_file="$PROJECT_DIR/host-ip.txt"
+# CI (Drone sets CI=true) has no host-ip.txt and runs no task that needs HOST_IP/NIP_DOMAIN:
+# skip them instead of failing every `mise run`.
+if [ ! -f "$ip_file" ] && [ -n "${CI:-}" ]; then
+  unset ip_file
+  # shellcheck disable=SC2317
+  return 0 2>/dev/null || exit 0
+fi
 if [ ! -f "$ip_file" ]; then
   detected_ip="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')"
   {
