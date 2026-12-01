@@ -14,13 +14,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../env.sh"
 
 vm_exists() {
-  limactl list -q 2>/dev/null | grep -qx "$1"
+  multipass info "$1" >/dev/null 2>&1
 }
 
 if [ "${1:-}" = "--nuke" ]; then
   for vm in $(onprem_all_vms); do
     if vm_exists "$vm"; then
-      limactl delete --force "$vm"
+      multipass delete --purge "$vm"
     fi
   done
   "$SCRIPT_DIR/registry.sh" down
@@ -29,7 +29,7 @@ if [ "${1:-}" = "--nuke" ]; then
 else
   for vm in $(onprem_all_vms); do
     if vm_exists "$vm"; then
-      limactl stop "$vm" || true
+      multipass stop "$vm" || true
     fi
   done
   echo "[teardown] VMs stopped (disks kept); 'mise run onprem:nuke' deletes everything"

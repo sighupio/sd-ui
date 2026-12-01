@@ -34,10 +34,12 @@ kc() {
 }
 
 if [ "$MODE" = "all" ]; then
-  echo "[1/7] Preflight, registry and VMs..."
-  "$SCRIPT_DIR/registry.sh" up
+  echo "[1/7] Preflight, VMs and registry..."
   "$SCRIPT_DIR/vms-up.sh"
   source "$SCRIPT_DIR/../env.sh"
+  # After the VMs: the registry is published on their gateway IP.
+  "$SCRIPT_DIR/registry.sh" up
+  "$SCRIPT_DIR/registry.sh" check
 
   echo "[2/7] SD-UI image..."
   if [ ! -f "$STATE_DIR/image.env" ]; then
