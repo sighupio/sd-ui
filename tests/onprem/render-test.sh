@@ -45,22 +45,25 @@ expect_count() {
   if [ "$got" = "$want" ]; then pass "$desc"; else fail "$desc (want $want, got $got)"; fi
 }
 
+# Fake network: load balancer .2, control planes .10+, workers .20+.
 render_case() {
-  local workers="$1" state="$TMP/state-$1"
+  local cps="$1" workers="$2" state="$TMP/state-$1-$2" i
   mkdir -p "$state"
   {
     echo "ONPREM_LB_IP=192.168.64.2"
-    echo "ONPREM_CP_IP=192.168.64.3"
-    echo "ONPREM_W0_IP=192.168.64.4"
-    [ "$workers" = 2 ] && echo "ONPREM_W1_IP=192.168.64.5"
+    echo "ONPREM_LB_IFACE=ens3"
+    for ((i = 0; i < cps; i++)); do echo "ONPREM_CP${i}_IP=192.168.64.$((10 + i))"; done
+    for ((i = 0; i < workers; i++)); do echo "ONPREM_W${i}_IP=192.168.64.$((20 + i))"; done
+    echo "ONPREM_HOST_IP=192.168.64.1"
   } > "$state/ips.env"
   "$PROJECT_DIR/dev/lib/generate-ca.sh" "$state/certs" "render-test-ca" >/dev/null
-  ONPREM_STATE_DIR="$state" ONPREM_WORKERS="$workers" bash "$ONPREM_DIR/scripts/render.sh" >/dev/null
+  ONPREM_STATE_DIR="$state" ONPREM_CONTROL_PLANES="$cps" ONPREM_WORKERS="$workers" \
+    bash "$ONPREM_DIR/scripts/render.sh" >/dev/null
   echo "$state"
 }
 
-echo "== workers=1"
-STATE="$(render_case 1)"
+echo "== defaults (3 control planes, 3 workers)"
+STATE="$(render_case 3 3)"
 CFG="$STATE/furyctl.yaml"
 expect_no_grep "no unrendered variables" '\$\{' "$CFG"
 expect_grep "kind OnPremises" '^kind: OnPremises$' "$CFG"
@@ -77,7 +80,9 @@ fi
 expect_grep "utilities oidcGroup" 'oidcGroup: sd-ui-users' "$CFG"
 expect_grep "released image before any dev build" 'newTag: v0\.1\.1' "$CFG"
 expect_grep "ingress issuer sd-ui-dev-ca" 'value: sd-ui-dev-ca' "$CFG"
-expect_grep "registry mirror" 'http://host\.lima\.internal:5001' "$CFG"
+expect_grep "registry on the VMs' gateway" '^          - registry: 192\.168\.64\.1:5001$' "$CFG"
+expect_grep "registry mirror" 'http://192\.168\.64\.1:5001' "$CFG"
+expect_grep "keepalived interface from the load balancer" '^        interface: ens3$' "$CFG"
 # The furyctl preflight/kubernetes templates read these even with keepalived disabled
 # (`furyctl validate config` doesn't catch their absence).
 for field in interface ip virtualRouterId passphrase; do
@@ -87,8 +92,10 @@ for field in interface ip virtualRouterId passphrase; do
     fail "keepalived.$field missing"
   fi
 done
-expect_count "one worker host" '^          - name: sdui-w[0-9]-' "$CFG" 1
-expect_count "one HAProxy https backend" ':31443 check' "$STATE/haproxy-additional.cfg" 1
+expect_count "three control plane hosts" '^        - name: sdui-cp[0-9]+-192-168-64-1[0-9]$' "$CFG" 3
+expect_grep "control plane IPs" '^          ip: 192\.168\.64\.12$' "$CFG"
+expect_count "three worker hosts" '^          - name: sdui-w[0-9]+-' "$CFG" 3
+expect_count "three HAProxy https backends" ':31443 check' "$STATE/haproxy-additional.cfg" 3
 expect_no_grep "no Capsule" 'capsule' "$CFG"
 expect_no_grep "no references to the default environment" 'kind-ca|host-ip|dev/kind' "$CFG"
 expect_grep "LDAP demo group" '^cn: sd-ui-users$' "$STATE/plugins/ldap-server/users.ldif"
@@ -103,26 +110,56 @@ ONPREM_STATE_DIR="$STATE" bash "$ONPREM_DIR/scripts/render.sh" >/dev/null
 if [ "$before" = "$(cat "$STATE/secrets/pomerium/cookie_secret.txt")" ]; then pass "cookie secret unchanged"; else fail "cookie secret regenerated"; fi
 
 echo "== dev image override"
-printf 'SD_UI_IMAGE_REPO=host.lima.internal:5001/sd-ui\nSD_UI_IMAGE_TAG=dev-20260101000000\n' > "$STATE/image.env"
+printf 'SD_UI_IMAGE_REPO=192.168.64.1:5001/sd-ui\nSD_UI_IMAGE_TAG=dev-20260101000000\n' > "$STATE/image.env"
 ONPREM_STATE_DIR="$STATE" bash "$ONPREM_DIR/scripts/render.sh" >/dev/null
-expect_grep "dev image repo" 'newName: host\.lima\.internal:5001/sd-ui' "$CFG"
+expect_grep "dev image repo" 'newName: 192\.168\.64\.1:5001/sd-ui' "$CFG"
 expect_grep "dev image tag" 'newTag: dev-20260101000000' "$CFG"
 
-echo "== workers=2"
-STATE2="$(render_case 2)"
-expect_count "two worker hosts" '^          - name: sdui-w[0-9]-' "$STATE2/furyctl.yaml" 2
-expect_count "two HAProxy https backends" ':31443 check' "$STATE2/haproxy-additional.cfg" 2
+echo "== 1 control plane, 1 worker"
+STATE2="$(render_case 1 1)"
+expect_count "one control plane host" '^        - name: sdui-cp[0-9]+-' "$STATE2/furyctl.yaml" 1
+expect_count "one worker host" '^          - name: sdui-w[0-9]+-' "$STATE2/furyctl.yaml" 1
+expect_count "one HAProxy https backend" ':31443 check' "$STATE2/haproxy-additional.cfg" 1
 
-echo "== Lima template"
+echo "== 5 control planes, 12 workers"
+STATE3="$(render_case 5 12)"
+expect_count "five control plane hosts" '^        - name: sdui-cp[0-9]+-' "$STATE3/furyctl.yaml" 5
+expect_count "twelve worker hosts" '^          - name: sdui-w[0-9]+-' "$STATE3/furyctl.yaml" 12
+expect_grep "two-digit worker name" '^          - name: sdui-w11-192-168-64-31$' "$STATE3/furyctl.yaml"
+
+echo "== render refuses a missing control plane IP"
+if ONPREM_STATE_DIR="$STATE2" ONPREM_CONTROL_PLANES=3 bash "$ONPREM_DIR/scripts/render.sh" >/dev/null 2>&1; then
+  fail "render accepted 3 control planes with 1 IP"
+else
+  pass "render refused"
+fi
+
+echo "== cloud-init template"
+CA_PEM="$(cat "$STATE/certs/ca.crt")"
 # shellcheck disable=SC2016 # envsubst variable list, not a shell expansion
-LIMA_CPUS=2 LIMA_MEMORY_GIB=4 LIMA_DISK_GIB=30 ONPREM_SSH_USER=sdui \
-  ONPREM_SOCKET_VMNET=/opt/homebrew/var/run/socket_vmnet CA_B64=Q0EK \
-  ONPREM_SSH_PUBKEY="ssh-ed25519 AAAA render-test" \
-  envsubst '$LIMA_CPUS $LIMA_MEMORY_GIB $LIMA_DISK_GIB $ONPREM_SSH_USER $ONPREM_SOCKET_VMNET $CA_B64 $ONPREM_SSH_PUBKEY' \
-  < "$ONPREM_DIR/lima/node.yaml.tpl" > "$TMP/lima.yaml"
-expect_no_grep "no unrendered variables" '\$\{' "$TMP/lima.yaml"
-expect_grep "shared network via socket_vmnet" '^  - socket: "/opt/homebrew/var/run/socket_vmnet"$' "$TMP/lima.yaml"
-expect_no_grep "no vzNAT network (isolates the VMs)" '^ *- vzNAT:' "$TMP/lima.yaml"
+ONPREM_SSH_USER=sdui ONPREM_SSH_PUBKEY="ssh-ed25519 AAAA render-test" \
+  CA_B64="$(base64 < "$STATE/certs/ca.crt" | tr -d '\n')" \
+  envsubst '$ONPREM_SSH_USER $ONPREM_SSH_PUBKEY $CA_B64' \
+  < "$ONPREM_DIR/multipass/cloud-init.yaml.tpl" > "$TMP/cloud-init.yaml"
+expect_no_grep "no unrendered variables" '\$\{' "$TMP/cloud-init.yaml"
+if [ "$(head -1 "$TMP/cloud-init.yaml")" = "#cloud-config" ]; then pass "#cloud-config header"; else fail "#cloud-config header not on the first line"; fi
+if yq -e '.users[0] == "default"' "$TMP/cloud-init.yaml" >/dev/null 2>&1; then
+  pass "Multipass default user kept (multipass shell/exec)"
+else
+  fail "users[0] is not 'default'"
+fi
+if [ "$(yq '.users[1].name' "$TMP/cloud-init.yaml")" = "sdui" ] &&
+  [ "$(yq '.users[1].ssh_authorized_keys[0]' "$TMP/cloud-init.yaml")" = "ssh-ed25519 AAAA render-test" ]; then
+  pass "login user with the dedicated key"
+else
+  fail "login user or key wrong"
+fi
+if [ "$(yq '.write_files[0].content' "$TMP/cloud-init.yaml" | base64 -d)" = "$CA_PEM" ]; then
+  pass "dev CA decodes to ca.crt"
+else
+  fail "dev CA content"
+fi
+expect_grep "CA at the path of oidc.ca_file" "^  - path: $(grep -E '^ +ca_file: ' "$CFG" | awk '{print $2}')$" "$TMP/cloud-init.yaml"
 
 echo "== kustomize build"
 for dir in "$ONPREM_DIR/manifests/dev-ca-issuer" "$ONPREM_DIR/manifests/local-path" "$STATE/plugins/ldap-server"; do

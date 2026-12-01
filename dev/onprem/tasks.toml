@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 
-# OnPremises dev environment: furyctl `kind: OnPremises` on Lima VMs (Apple Silicon macOS).
+# OnPremises dev environment: furyctl `kind: OnPremises` on Multipass VMs (Linux or macOS).
 # Opt-in and independent from `mise run up`.
 #
 # Every script sources dev/onprem/env.sh and passes --kubeconfig explicitly: the global
@@ -11,29 +11,29 @@
 # === Lifecycle ===
 
 ["onprem:up"]
-description = "OnPremises env: create/start Lima VMs, registry, dev image, install the cluster and the distribution (idempotent)"
+description = "OnPremises env: create/start Multipass VMs, registry, dev image, install the cluster and the distribution (idempotent)"
 dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/startup.sh all"
 
 ["onprem:down"]
-description = "OnPremises env: stop the Lima VMs (disks kept; onprem:up starts them again)"
+description = "OnPremises env: stop the Multipass VMs (disks kept; onprem:up starts them again)"
 dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/teardown.sh"
 
 ["onprem:nuke"]
-description = "OnPremises env: delete the Lima VMs, the local registry and dev/onprem/state/"
+description = "OnPremises env: delete the Multipass VMs, the local registry and dev/onprem/state/"
 dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/teardown.sh --nuke"
 
 # === Single steps ===
 
 ["onprem:vms-up"]
-description = "OnPremises env: create/start the Lima VMs only and record their IPs"
+description = "OnPremises env: create/start the Multipass VMs only and record their network"
 dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/vms-up.sh"
 
 ["onprem:registry-up"]
-description = "OnPremises env: start the local image registry (127.0.0.1:5001, host.lima.internal:5001 from the VMs)"
+description = "OnPremises env: start the local image registry (127.0.0.1:5001, <VM gateway IP>:5001 from the VMs)"
 dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/registry.sh up"
 
@@ -48,7 +48,7 @@ dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/render.sh"
 
 ["onprem:image"]
-description = "OnPremises env: build the SD-UI image from plugins/*/dist (arm64), push it and roll it out"
+description = "OnPremises env: build the SD-UI image from plugins/*/dist (host architecture), push it and roll it out"
 dir = "{{config_root}}"
 run = "bash dev/onprem/scripts/image.sh"
 
@@ -93,7 +93,7 @@ dir = "{{config_root}}"
 shell = "bash -c"
 run = '''
 source dev/onprem/env.sh
-exec limactl shell "${NODE:-$(onprem_cp_vm)}"
+exec multipass shell "${NODE:-$(onprem_cp_vm)}"
 '''
 
 # === Tests ===
@@ -102,3 +102,10 @@ exec limactl shell "${NODE:-$(onprem_cp_vm)}"
 description = "OnPremises env: render the config with fake IPs and check it (no VMs needed; runs anywhere)"
 dir = "{{config_root}}"
 run = "bash tests/onprem/render-test.sh"
+
+# TEMPORARY: removed together with tests/onprem/vms-test.sh once the Multipass setup is verified
+# on real Linux and macOS hosts.
+["onprem:test-vms"]
+description = "OnPremises env: run the VM lifecycle scripts against fake multipass/docker (no VMs needed)"
+dir = "{{config_root}}"
+run = "bash tests/onprem/vms-test.sh"

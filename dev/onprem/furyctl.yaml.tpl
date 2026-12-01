@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 
-# furyctl config TEMPLATE for the OnPremises dev environment (Lima VMs).
+# furyctl config TEMPLATE for the OnPremises dev environment (Multipass VMs).
 # Rendered by dev/onprem/scripts/render.sh (envsubst, explicit variable list) into
 # dev/onprem/state/furyctl.yaml. Every `{file://...}` value and plugin folder is an absolute
 # path: secrets and generated files under dev/onprem/state/ (gitignored, created by
@@ -36,7 +36,7 @@ spec:
       # every keepalived field even when it's disabled, so they're set but unused.
       keepalived:
         enabled: false
-        interface: lima0
+        interface: ${ONPREM_LB_IFACE}
         ip: ${ONPREM_LB_IP}/32
         virtualRouterId: "201"
         passphrase: "unused00"
@@ -46,8 +46,7 @@ spec:
       additionalConfig: "{file://${ONPREM_STATE_DIR}/haproxy-additional.cfg}"
     masters:
       hosts:
-        - name: ${ONPREM_CP_NAME}
-          ip: ${ONPREM_CP_IP}
+${ONPREM_MASTER_HOSTS}
     nodes:
       - name: worker
         hosts:
@@ -55,7 +54,7 @@ ${ONPREM_WORKER_HOSTS}
         taints: []
     advanced:
       # kube-apiserver trusts the Dex tokens forwarded by Pomerium (audience `pomerium`, the
-      # Dex client Pomerium uses). ca_file is installed on the nodes by the Lima template.
+      # Dex client Pomerium uses). ca_file is installed on the nodes by cloud-init.
       # username_prefix "-" disables the prefix; groups always get the `oidc:` prefix.
       oidc:
         issuer_url: https://login.${ONPREM_DOMAIN}
@@ -64,12 +63,12 @@ ${ONPREM_WORKER_HOSTS}
         username_claim: email
         username_prefix: "-"
         groups_claim: groups
-      # Local registry on the Mac, reached through Lima's host alias (plain HTTP).
+      # Local registry on the host, reached at the VMs' gateway IP (plain HTTP).
       containerd:
         registryConfigs:
-          - registry: host.lima.internal:${ONPREM_REGISTRY_PORT}
+          - registry: ${ONPREM_HOST_IP}:${ONPREM_REGISTRY_PORT}
             mirrorEndpoint:
-              - http://host.lima.internal:${ONPREM_REGISTRY_PORT}
+              - http://${ONPREM_HOST_IP}:${ONPREM_REGISTRY_PORT}
             insecureSkipVerify: true
   distribution:
     common:

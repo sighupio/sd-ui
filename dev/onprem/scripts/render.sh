@@ -11,8 +11,9 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../env.sh"
 
-if [ -z "${ONPREM_LB_IP:-}" ] || [ -z "${ONPREM_CP_IP:-}" ] || [ -z "${ONPREM_W0_IP:-}" ]; then
-  echo "[render] ERROR: VM IPs unknown ($STATE_DIR/ips.env): run 'mise run onprem:vms-up' first" >&2
+if [ -z "${ONPREM_LB_IP:-}" ] || [ -z "${ONPREM_CP0_IP:-}" ] || [ -z "${ONPREM_W0_IP:-}" ] ||
+  [ -z "${ONPREM_HOST_IP:-}" ] || [ -z "${ONPREM_LB_IFACE:-}" ]; then
+  echo "[render] ERROR: VM network unknown ($STATE_DIR/ips.env): run 'mise run onprem:vms-up' first" >&2
   exit 1
 fi
 
@@ -43,8 +44,23 @@ gen_secret haproxy-stats-password.txt openssl rand -hex 16
 
 # --- Names: VM name + dashed IP, resolvable through nip.io (the cluster's dnsZone) ---
 ONPREM_LB_NAME="$(onprem_node_name "$(onprem_lb_vm)" "$ONPREM_LB_IP")"
-ONPREM_CP_NAME="$(onprem_node_name "$(onprem_cp_vm)" "$ONPREM_CP_IP")"
-export ONPREM_LB_NAME ONPREM_CP_NAME
+export ONPREM_LB_NAME
+
+ONPREM_MASTER_HOSTS=""
+i=0
+for vm in $(onprem_cp_vms); do
+  ip_var="ONPREM_CP${i}_IP"
+  ip="${!ip_var:-}"
+  if [ -z "$ip" ]; then
+    echo "[render] ERROR: $ip_var missing in $STATE_DIR/ips.env (ONPREM_CONTROL_PLANES=$ONPREM_CONTROL_PLANES)" >&2
+    exit 1
+  fi
+  ONPREM_MASTER_HOSTS+="        - name: $(onprem_node_name "$vm" "$ip")"$'\n'"          ip: $ip"$'\n'
+  i=$((i + 1))
+done
+# envsubst inserts the value as-is: drop the trailing newline, the template has its own.
+ONPREM_MASTER_HOSTS="${ONPREM_MASTER_HOSTS%$'\n'}"
+export ONPREM_MASTER_HOSTS
 
 ONPREM_WORKER_HOSTS=""
 HAPROXY_HTTP_SERVERS=""
@@ -52,7 +68,7 @@ HAPROXY_HTTPS_SERVERS=""
 i=0
 for vm in $(onprem_worker_vms); do
   ip_var="ONPREM_W${i}_IP"
-  ip="${!ip_var}"
+  ip="${!ip_var:-}"
   if [ -z "$ip" ]; then
     echo "[render] ERROR: $ip_var missing in $STATE_DIR/ips.env (ONPREM_WORKERS=$ONPREM_WORKERS)" >&2
     exit 1
@@ -99,7 +115,7 @@ export ONPREM_PKI_DIR="$STATE_DIR/pki" ONPREM_STATE_DIR="$STATE_DIR"
 # Only these variables are substituted (envsubst variable list, not a shell expansion).
 # shellcheck disable=SC2016
 TEMPLATE_VARS='$ONPREM_DIR $ONPREM_STATE_DIR $ONPREM_PKI_DIR $ONPREM_SSH_USER $ONPREM_SSH_KEY
-  $ONPREM_LB_NAME $ONPREM_LB_IP $ONPREM_CP_NAME $ONPREM_CP_IP $ONPREM_WORKER_HOSTS $ONPREM_DOMAIN
+  $ONPREM_LB_NAME $ONPREM_LB_IP $ONPREM_LB_IFACE $ONPREM_HOST_IP $ONPREM_MASTER_HOSTS $ONPREM_WORKER_HOSTS $ONPREM_DOMAIN
   $ONPREM_REGISTRY_PORT $SD_UI_GROUP $SD_UI_IMAGE_REPO $SD_UI_IMAGE_TAG'
 envsubst "$TEMPLATE_VARS" < "$ONPREM_DIR/furyctl.yaml.tpl" > "$ONPREM_FURYCTL_CONFIG"
 

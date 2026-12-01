@@ -82,6 +82,33 @@ machine only, set `furyctl = "path:/path/to/furyctl/bin"` under `[tools]` in you
 
 Rebuild the binary after each furyctl change: mise runs whatever is in `bin/` at that moment.
 
+### OnPremises environment (Multipass VMs)
+
+An opt-in alternative to Kind: furyctl `kind: OnPremises` on Multipass VMs (HAProxy load balancer, 3 control planes and 3 workers by default), independent from `mise run up`. Requires Linux (with KVM) or macOS, Docker and Multipass >= 1.17 (`dev/onprem/scripts/preflight.sh` checks them). The VMs have the host's architecture, and the dev image is built for it:
+
+```bash
+sudo snap install multipass           # Linux
+brew install --cask multipass         # macOS
+
+mise run plugins-build    # the dev image is built from plugins/*/dist
+mise run onprem:up        # VMs, local registry (:5001), image, kubernetes + distribution + plugins phases (idempotent)
+```
+
+All the VMs are launched in one Multipass availability zone (`ONPREM_ZONE`, default `zone1`), so they share one subnet. The nodes pull the dev image from the registry on the host at the VMs' gateway IP; the registry is published there and on `127.0.0.1` only.
+
+Headlamp is at `https://dashboard.<lb-ip-dashed>.nip.io` (printed at the end, same LDAP users as above); trust `dev/onprem/state/certs/ca.crt` in the browser.
+
+```bash
+mise run plugins-build && mise run onprem:image   # new image with your plugin changes, rolled out right away
+mise run onprem:apply                             # after editing dev/onprem/furyctl.yaml.tpl
+mise run onprem:kubectl -- get nodes              # or: eval "$(mise run -q onprem:env)", onprem:k9s
+NODE=sdui-w0 mise run onprem:ssh                  # multipass shell into a VM (default: the control plane)
+mise run onprem:down                              # stop the VMs, disks kept
+mise run onprem:nuke                              # delete VMs, registry and dev/onprem/state/
+```
+
+VM count and sizes are `ONPREM_*` variables with defaults in `dev/onprem/env.sh`: `ONPREM_CONTROL_PLANES` (odd, they run etcd) and `ONPREM_WORKERS` (no upper limit). The defaults add up to 25 vCPUs and 43 GiB RAM; CPU and disk can exceed the host's, memory past the host's RAM makes it swap or kill a VM, so preflight warns about it. For a smaller host: `ONPREM_CONTROL_PLANES=1 ONPREM_WORKERS=1 mise run onprem:up` (9 vCPUs, 15 GiB). `FURYCTL_DISTRO_LOCATION` and `MISE_FURYCTL_VERSION` work as above. `mise run onprem:test-render` checks the rendered config without VMs, on any OS.
+
 ## Repository Layout
 
 | Path | Content |
@@ -89,7 +116,7 @@ Rebuild the binary after each furyctl change: mise runs whatever is in `bin/` at
 | `plugins/` | The Headlamp plugins (the product). |
 | `docs/` | Development guides, flavor compatibility, release notes. |
 | `dev/kind/` | Default Kind environment (`mise run up`): `furyctl.yaml` and its e2e template, furyctl plugins, scripts, Tilt overlays, registry cache. Generated files go to `dev/kind/state/` (gitignored). |
-| `dev/onprem/` | Opt-in OnPremises environment on Lima VMs (`mise run onprem:up`), generated files in `dev/onprem/state/`. |
+| `dev/onprem/` | Opt-in OnPremises environment on Multipass VMs (`mise run onprem:up`), generated files in `dev/onprem/state/`. |
 | `dev/lib/` | Scripts shared by both environments. |
 | `dev/sample-apps/` | Showcase workloads. |
 | `tests/e2e/` | Compatibility validation against a live cluster (`mise run test:*`). |
