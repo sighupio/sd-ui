@@ -1,0 +1,291 @@
+# Copyright (c) 2017-present SIGHUP s.r.l All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+
+# CI/CD of the SIGHUP Distribution UI. The steps run mise tasks (the "CI" section and the
+# plugin tasks of mise.toml), so every check can be reproduced locally with `mise run <task>`.
+#
+#   lint     every push and version tag: plugins type-check/lint, shared files, shellcheck
+#   image    every push and version tag: multi-arch image build, pushed only for version tags
+#   release  version tags only: GitHub Release from docs/releases/vX.Y.Z.md (also for the rcs)
+#
+# The mise image is a pinned version tag: `pull: if-not-exists` reuses the agent's copy instead
+# of asking quay.io at every step.
+#
+# NOTE: MISE_DATA_DIR points at a shared host volume (/root/mise_data_dir). mise's install is
+# not atomic against other containers installing the same tool version into it, so installs
+# are serialized per runner with flock on /mise-data/.mise-install.lock (the kernel releases
+# the lock even if a container is killed mid-install).
+# MISE_TASK_RUN_AUTO_INSTALL=false: otherwise `mise run` installs every tool of mise.toml
+# (kind, tilt, furyctl, go...); each pipeline installs only what it uses in `prepare`.
+
+name: lint
+kind: pipeline
+type: docker
+node:
+  performance: low
+clone:
+  depth: 1
+
+trigger:
+  event:
+    - push
+    - tag
+  ref:
+    - refs/heads/**
+    - refs/tags/v**
+
+environment:
+  MISE_DATA_DIR: /mise-data
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+volumes:
+  - name: mise-cache
+    host:
+      path: /root/mise_data_dir
+
+steps:
+  - name: prepare
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - clone
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - flock -w 600 /mise-data/.mise-install.lock mise install node shellcheck bats
+
+  - name: plugins-install
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - prepare
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mise run plugins-install
+
+  - name: plugins-tsc
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - plugins-install
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mise run plugins-tsc
+
+  - name: plugins-lint
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - plugins-install
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mise run plugins-lint
+
+  - name: plugins-check-shared
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - clone
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mise run plugins-check-shared
+
+  - name: lint-scripts
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - prepare
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mise run lint-scripts
+
+  - name: test-ci
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - prepare
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mise run test-ci
+
+  # Fail a version tag without docs/releases/vX.Y.Z.md here, before the image is pushed.
+  # Same plugin as prepare-release-notes in the release pipeline.
+  - name: check-release-notes
+    image: quay.io/sighup/fury-release-notes-plugin:3.12_2.10.0
+    pull: always
+    depends_on:
+      - clone
+    settings:
+      release_notes_file_path: release-notes.md
+    when:
+      ref:
+        include:
+          - refs/tags/v**
+
+---
+# The Dockerfile compiles the plugins from source (plugins-build stage), so the image always
+# matches the commit: there are no build artifacts in git or between pipelines.
+name: image
+kind: pipeline
+type: docker
+clone:
+  depth: 1
+
+depends_on:
+  - lint
+
+trigger:
+  event:
+    - push
+    - tag
+  ref:
+    - refs/heads/**
+    - refs/tags/v**
+
+environment:
+  MISE_DATA_DIR: /mise-data
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+volumes:
+  - name: dockersock
+    host:
+      path: /var/run/docker.sock
+  - name: mise-cache
+    host:
+      path: /root/mise_data_dir
+
+steps:
+  - name: prepare
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - clone
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - flock -w 600 /mise-data/.mise-install.lock mise install aqua:docker/buildx
+
+  - name: build
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - prepare
+    volumes:
+      - name: dockersock
+        path: /var/run/docker.sock
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      # The docker CLI of the image has no buildx: install the mise-managed one as CLI plugin
+      - mkdir -p /root/.docker/cli-plugins
+      - ln -sf "$(mise which docker-cli-plugin-docker-buildx)" /root/.docker/cli-plugins/docker-buildx
+      - SHA="$${DRONE_COMMIT_SHA}" mise run image-build
+    when:
+      ref:
+        exclude:
+          - refs/tags/**
+
+  # Tags only, where `build` does not run: builds the image from scratch and pushes it.
+  - name: build-and-push
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - prepare
+    environment:
+      REGISTRY_USERNAME:
+        from_secret: REGISTRY_USERNAME
+      REGISTRY_PASSWORD:
+        from_secret: REGISTRY_PASSWORD
+    volumes:
+      - name: dockersock
+        path: /var/run/docker.sock
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - mkdir -p /root/.docker/cli-plugins
+      - ln -sf "$(mise which docker-cli-plugin-docker-buildx)" /root/.docker/cli-plugins/docker-buildx
+      - printf '%s' "$${REGISTRY_PASSWORD}" | docker login registry.sighup.io -u "$${REGISTRY_USERNAME}" --password-stdin
+      - TAG="$${DRONE_TAG}" SHA="$${DRONE_COMMIT_SHA}" mise run image-push
+    when:
+      ref:
+        include:
+          - refs/tags/v**
+
+---
+name: release
+kind: pipeline
+type: docker
+node:
+  performance: low
+clone:
+  depth: 1
+
+depends_on:
+  - image
+
+trigger:
+  event:
+    - tag
+  ref:
+    - refs/tags/v**
+
+steps:
+  # Copies docs/releases/vX.Y.Z.md (also for vX.Y.Z-rc.N) to release-notes.md; fails if missing
+  - name: prepare-release-notes
+    image: quay.io/sighup/fury-release-notes-plugin:3.12_2.10.0
+    pull: always
+    depends_on:
+      - clone
+    settings:
+      release_notes_file_path: release-notes.md
+
+  - name: publish-prerelease
+    image: plugins/github-release
+    pull: always
+    depends_on:
+      - prepare-release-notes
+    settings:
+      api_key:
+        from_secret: github_token
+      prerelease: true
+      overwrite: true
+      title: "Preview ${DRONE_TAG}"
+      note: release-notes.md
+    when:
+      ref:
+        include:
+          - refs/tags/v**-rc**
+
+  - name: publish-stable
+    image: plugins/github-release
+    pull: always
+    depends_on:
+      - prepare-release-notes
+    settings:
+      api_key:
+        from_secret: github_token
+      prerelease: false
+      overwrite: true
+      title: "Release ${DRONE_TAG}"
+      note: release-notes.md
+    when:
+      ref:
+        exclude:
+          - refs/tags/v**-rc**
+        include:
+          - refs/tags/v**

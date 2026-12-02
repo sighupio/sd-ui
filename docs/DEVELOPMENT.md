@@ -173,7 +173,7 @@ mise run demo-apps-down
 
 | Command | Description |
 |---------|------------|
-| `mise run image-build` | Build the SD-UI image `sd-ui:dev` for the local platform, plugins compiled from source as in CI. |
+| `mise run image-build` | Build the SD-UI image as in CI (`linux/amd64` and `linux/arm64`), plugins compiled from source; nothing is pushed. With a single platform, e.g. `PLATFORMS=linux/arm64 mise run image-build`, the image is also loaded into the local Docker as `registry.sighup.io/fury/sd-ui:<commit-sha>`. Script and env: `ci/build-image.sh`. |
 
 ### Low-level (usually not needed directly)
 
