@@ -276,80 +276,12 @@ env = { PUSH = "true" }
 run = "./ci/build-image.sh"
 
 # === Desktop App Build ===
-# Builds Headlamp Electron desktop app for macOS with SD plugins bundled.
-# Requires Go (for headlamp-server backend) and Node.js (both managed by mise).
-# First run clones headlamp and installs deps (~15 min). Subsequent runs ~5 min.
-# Output: .build/headlamp-desktop/app/dist/
 
 [tasks.desktop-build]
 description = "build Headlamp desktop app with SD plugins for macOS"
+# Env: HEADLAMP_VERSION ([env] above), see ci/build-desktop.sh. Output: .build/headlamp-desktop/app/dist/
 depends = ["plugins-build"]
-run = """
-set -e
-# HEADLAMP_VERSION comes from [env] above
-HEADLAMP_DIR=".build/headlamp-desktop"
-
-# A clone of another Headlamp version (HEADLAMP_VERSION bumped since the last build): re-clone
-if [ -d "$HEADLAMP_DIR" ] && [ "$(git -C "$HEADLAMP_DIR" describe --tags --exact-match 2>/dev/null)" != "$HEADLAMP_VERSION" ]; then
-  echo "=== $HEADLAMP_DIR is not Headlamp $HEADLAMP_VERSION, removing it ==="
-  rm -rf "$HEADLAMP_DIR"
-fi
-
-# Clone headlamp (shallow, single branch)
-if [ ! -d "$HEADLAMP_DIR" ]; then
-  echo "=== Cloning Headlamp $HEADLAMP_VERSION ==="
-  mkdir -p .build
-  git clone --depth 1 --branch "$HEADLAMP_VERSION" https://github.com/kubernetes-sigs/headlamp.git "$HEADLAMP_DIR"
-fi
-
-# Copy SD plugins to .plugins/ (where Headlamp loads them from)
-echo "=== Copying SD plugins ==="
-rm -rf "$HEADLAMP_DIR/.plugins"
-mkdir -p "$HEADLAMP_DIR/.plugins"
-
-for dir in plugins/sd-*/; do
-  name=$(basename "$dir")
-  mkdir -p "$HEADLAMP_DIR/.plugins/$name"
-  cp "$dir/dist/main.js" "$HEADLAMP_DIR/.plugins/$name/main.js"
-  cp "$dir/package.json" "$HEADLAMP_DIR/.plugins/$name/package.json"
-done
-
-# headlamp-reevo-theme (pre-built, flat structure)
-mkdir -p "$HEADLAMP_DIR/.plugins/headlamp-reevo-theme"
-cp plugins/headlamp-reevo-theme/main.js "$HEADLAMP_DIR/.plugins/headlamp-reevo-theme/main.js"
-cp plugins/headlamp-reevo-theme/package.json "$HEADLAMP_DIR/.plugins/headlamp-reevo-theme/package.json"
-
-# Install deps and build
-echo "=== Installing Headlamp dependencies ==="
-cd "$HEADLAMP_DIR"
-npm install
-npm run frontend:install
-npm run app:install
-
-# Build Go backend (needs mise-managed Go in PATH)
-echo "=== Building Go backend ==="
-cd backend && go build -o ./headlamp-server ./cmd && cd ..
-
-# Patch build-backend.js to skip Go rebuild (already built above, Go not in npm PATH)
-cat > app/scripts/build-backend.js << 'PATCH'
-'use strict';
-const fs = require('fs');
-const path = require('path');
-exports.default = async () => {
-  const p = path.join('..', 'backend', 'headlamp-server');
-  if (fs.existsSync(p)) { console.log('Backend already built, skipping...'); return; }
-  throw new Error('Backend not found. Build it first with: cd backend && go build -o ./headlamp-server ./cmd');
-};
-PATCH
-
-# Build desktop app for macOS
-echo "=== Building Headlamp Desktop ==="
-npm run app:package:mac
-
-echo "=== Done ==="
-echo "Output:"
-ls -la app/dist/*.dmg 2>/dev/null || ls -d app/dist/mac*/ 2>/dev/null
-"""
+run = "./ci/build-desktop.sh"
 
 # === Demo Apps (Capsule tenant workloads for testing) ===
 
