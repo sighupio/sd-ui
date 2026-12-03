@@ -30,7 +30,7 @@ furyctl = "0.36.0-rc.4"
 tilt = "0.35.0"
 kustomize = "5.6.0"
 k9s = "0.50.9"
-go = "1.24"
+go = "1.26"
 shellcheck = "0.11.0"
 # Unit tests of the CI scripts (`mise run test-ci`)
 bats = "1.14.0"
@@ -278,8 +278,9 @@ run = "./ci/build-image.sh"
 # === Desktop App Build ===
 
 [tasks.desktop-build]
-description = "build Headlamp desktop app with SD plugins for macOS"
-# Env: HEADLAMP_VERSION ([env] above), see ci/build-desktop.sh. Output: .build/headlamp-desktop/app/dist/
+description = "build the Headlamp desktop app with the SD plugins for Linux, Windows and macOS"
+# Env: DESKTOP_PLATFORMS, TAG, see ci/build-desktop.sh; HEADLAMP_VERSION ([env] above).
+# Output: .build/desktop/
 depends = ["plugins-build"]
 run = "./ci/build-desktop.sh"
 
