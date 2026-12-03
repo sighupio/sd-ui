@@ -167,7 +167,7 @@ mise run demo-apps-down
 
 | Command | Description |
 |---------|------------|
-| `mise run desktop-build` | Build Headlamp Electron app for macOS with SD plugins. |
+| `mise run desktop-build` | Build the Headlamp desktop app with the SD plugins for Linux, Windows and macOS, as the `desktop` pipeline does on stable tags. `DESKTOP_PLATFORMS=linux` (or `win`, `mac`, space separated) builds only those. Script and env: `ci/build-desktop.sh`. |
 
 ### Image
 
@@ -194,17 +194,22 @@ mise run demo-apps-down
 
 ## Desktop App
 
-Builds a macOS Electron app with all SD plugins bundled. Requires Go and Node.js (both managed by mise).
+Builds the Headlamp desktop app for Linux, Windows and macOS with the same plugins as the image: the SD plugins, `headlamp-reevo-theme` and the upstream `cert-manager` plugin (`CERT_MANAGER_PLUGIN_*` in the `[env]` of `mise.toml`). Everything is cross-built on Linux x86_64. Requires Go, Node.js and 7-Zip (all managed by mise) and `make`.
 
 ```bash
-mise run desktop-build
+mise run desktop-build                          # every platform
+DESKTOP_PLATFORMS="linux mac" mise run desktop-build
 ```
 
-Output: `.build/headlamp-desktop/app/dist/Headlamp-*.dmg`
+Output in `.build/desktop/`, named `sd-ui-desktop-<version>-<os>-<arch>.<ext>` (`<version>` is `git describe` of the checkout, or `TAG`):
 
-First run clones Headlamp at `HEADLAMP_VERSION` (the `[env]` of `mise.toml`) and installs dependencies (~15 min). Subsequent runs ~5 min; after a `HEADLAMP_VERSION` bump the clone is replaced.
+- Linux: AppImage and tar.gz for x64 and arm64, deb for x64
+- Windows: zip for x64, with the app inside a folder
+- macOS: zip for x64 and arm64
 
-> The app is unsigned. On first launch: `xattr -dr com.apple.quarantine /Applications/Headlamp.app`
+The first run clones Headlamp at `HEADLAMP_VERSION` (the `[env]` of `mise.toml`) into `.build/headlamp-desktop/` and installs its dependencies; after a `HEADLAMP_VERSION` bump the clone is replaced. A full build of every platform took about 8 minutes on a developer machine with a warm npm cache.
+
+The packages are unsigned. On macOS, after moving the app to Applications: `xattr -dr com.apple.quarantine /Applications/Headlamp.app`
 
 ## Architecture
 

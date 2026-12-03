@@ -9,6 +9,28 @@ This release bumps [Headlamp](https://headlamp.dev) to `v0.46.0`.
 | `sd-ui`    | `vX.Y.Z`                                                                        | `v1.0.0`                                                                      |
 | `headlamp` | [`v0.46.0`](https://github.com/kubernetes-sigs/headlamp/releases/tag/v0.46.0)   | [`v0.40.1`](https://github.com/kubernetes-sigs/headlamp/releases/tag/v0.40.1) |
 
+## Desktop app 🖥️
+
+This release attaches the Headlamp desktop app with the SD plugins to the GitHub Release:
+
+| File                                             | Platform                                        |
+| ------------------------------------------------ | ----------------------------------------------- |
+| `sd-ui-desktop-vX.Y.Z-linux-x64.AppImage`        | Linux x64, single executable file               |
+| `sd-ui-desktop-vX.Y.Z-linux-arm64.AppImage`      | Linux arm64, single executable file             |
+| `sd-ui-desktop-vX.Y.Z-linux-x64.tar.gz`          | Linux x64, the app in a folder                  |
+| `sd-ui-desktop-vX.Y.Z-linux-arm64.tar.gz`        | Linux arm64, the app in a folder                |
+| `sd-ui-desktop-vX.Y.Z-linux-x64.deb`             | Debian/Ubuntu x64, installs the `headlamp` package |
+| `sd-ui-desktop-vX.Y.Z-win-x64.zip`               | Windows x64, the app in a folder: run `Headlamp.exe` |
+| `sd-ui-desktop-vX.Y.Z-mac-x64.zip`               | macOS Intel, `Headlamp.app`                     |
+| `sd-ui-desktop-vX.Y.Z-mac-arm64.zip`             | macOS Apple Silicon, `Headlamp.app`             |
+| `sha256sum.txt`                                  | SHA-256 checksums: `sha256sum -c --ignore-missing sha256sum.txt` |
+
+- The packages are **unsigned**. On macOS, after moving the app to Applications, run `xattr -dr com.apple.quarantine /Applications/Headlamp.app` before the first launch. On Windows, SmartScreen asks for confirmation on the first launch ("More info", then "Run anyway").
+- The app bundles the same plugins as the image, listed below.
+- The app does not check for new upstream Headlamp releases.
+- The deb package is named `headlamp`, like the upstream Headlamp one: installing either replaces the other.
+- Only stable releases include the desktop app, release candidates do not.
+
 ## Included plugins
 
 No functional plugin changes since `v1.0.0`.

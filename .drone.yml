@@ -8,6 +8,7 @@
 #   lint     every push and version tag: plugins type-check/lint, shared files, shellcheck
 #   image    every push and version tag: multi-arch image build, pushed only for version tags
 #   release  version tags only: GitHub Release from docs/releases/vX.Y.Z.md (also for the rcs)
+#   desktop  stable version tags only: desktop app packages attached to the GitHub Release
 #
 # The mise image is a pinned version tag: `pull: if-not-exists` reuses the agent's copy instead
 # of asking quay.io at every step.
@@ -292,3 +293,77 @@ steps:
           - refs/tags/v**-rc**
         include:
           - refs/tags/v**
+
+---
+# The desktop app (ci/build-desktop.sh): Linux, Windows and macOS packages, cross-built and
+# unsigned, attached to the GitHub Release that `release` created. Stable tags only.
+# After a failure, restart the build in Drone: it runs every pipeline again (the image is
+# pushed again under the same tags, the release is updated in place) and `upload` replaces
+# the files already attached.
+name: desktop
+kind: pipeline
+type: docker
+clone:
+  depth: 1
+
+depends_on:
+  - release
+
+trigger:
+  event:
+    - tag
+  ref:
+    include:
+      - refs/tags/v**
+    exclude:
+      - refs/tags/v**-rc**
+
+environment:
+  MISE_DATA_DIR: /mise-data
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+volumes:
+  - name: mise-cache
+    host:
+      path: /root/mise_data_dir
+
+steps:
+  - name: prepare
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - clone
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - flock -w 600 /mise-data/.mise-install.lock mise install node go 7zip
+
+  - name: build
+    image: quay.io/sighup/mise:v2026.8.6
+    pull: if-not-exists
+    depends_on:
+      - prepare
+    volumes:
+      - name: mise-cache
+        path: /mise-data
+    commands:
+      - TAG="$${DRONE_TAG}" mise run desktop-build
+
+  # overwrite: false keeps the title and notes of the release (true would set them from the
+  # empty title/note of this step); file_exists: overwrite replaces the files of a previous run.
+  - name: upload
+    image: plugins/github-release
+    pull: always
+    depends_on:
+      - build
+    settings:
+      api_key:
+        from_secret: GITHUB_TOKEN
+      overwrite: false
+      file_exists: overwrite
+      files:
+        - .build/desktop/*
+      checksum:
+        - sha256
+      checksum_flatten: true
