@@ -9,6 +9,7 @@
 setup() {
   SCRIPT="$BATS_TEST_DIRNAME/../../ci/build-image.sh"
   SHA="0123456789abcdef0123456789abcdef01234567"
+  export CERT_MANAGER_PLUGIN_VERSION=0.0.0 CERT_MANAGER_PLUGIN_SHA256=0000
 }
 
 @test "PUSH=true without REGISTRY is refused" {
@@ -33,4 +34,16 @@ setup() {
   run env HEADLAMP_VERSION= SHA="$SHA" "$SCRIPT"
   [ "$status" -eq 1 ]
   [[ "$output" == *"HEADLAMP_VERSION not set"* ]]
+}
+
+@test "missing CERT_MANAGER_PLUGIN_VERSION is refused" {
+  run env -u CERT_MANAGER_PLUGIN_VERSION HEADLAMP_VERSION=v0.0.0 SHA="$SHA" "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CERT_MANAGER_PLUGIN_VERSION not set"* ]]
+}
+
+@test "empty CERT_MANAGER_PLUGIN_SHA256 is refused" {
+  run env CERT_MANAGER_PLUGIN_SHA256= HEADLAMP_VERSION=v0.0.0 SHA="$SHA" "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CERT_MANAGER_PLUGIN_SHA256 not set"* ]]
 }

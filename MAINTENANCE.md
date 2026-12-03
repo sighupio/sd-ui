@@ -41,6 +41,14 @@ The pipelines need these Drone repository secrets:
 
 Change `HEADLAMP_VERSION` in the `[env]` of `mise.toml`, nothing else: the `Dockerfile` base image tag (`image-build` and `image-push`, which Drone runs, Tilt, `onprem:image`) and the `desktop-build` tag are read from it. The tag must exist both as `registry.sighup.io/fury/headlamp:<version>` and in [kubernetes-sigs/headlamp](https://github.com/kubernetes-sigs/headlamp/tags).
 
+## Bumping the cert-manager plugin
+
+Change `CERT_MANAGER_PLUGIN_VERSION` and `CERT_MANAGER_PLUGIN_SHA256` together in the `[env]` of `mise.toml`: the image builds and `desktop-build` read them from there. The SHA-256 is the one of the release archive:
+
+```bash
+curl -fsSL "https://github.com/headlamp-k8s/plugins/releases/download/cert-manager-<version>/headlamp-k8s-cert-manager-<version>.tar.gz" | sha256sum
+```
+
 ## Quick rules of thumb
 
 - **Tag `vX.Y.Z-rc.N`**: an image and a pre-release "Preview" for testing. Does **not** move `latest`.

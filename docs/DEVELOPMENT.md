@@ -542,7 +542,7 @@ The Tiltfile builds the image with `PLUGINS_SOURCE=local`: instead of compiling 
 docker_build(
   ref=registry_url,
   only=['plugins/'],
-  build_args={'PLUGINS_SOURCE': 'local', 'HEADLAMP_VERSION': headlamp_version},
+  build_args={'PLUGINS_SOURCE': 'local', 'HEADLAMP_VERSION': headlamp_version, ...},
   ignore=['plugins/*/node_modules', 'plugins/*/src', ...],
 )
 ```

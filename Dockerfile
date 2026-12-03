@@ -10,12 +10,20 @@ ARG PLUGINS_SOURCE=build
 # [env] of mise.toml, passed by `mise run image-build`, Tilt, the OnPremises image and CI.
 ARG HEADLAMP_VERSION
 
-# Download official Headlamp plugins from GitHub Releases
+# Download official Headlamp plugins from GitHub Releases. Version and archive SHA-256: no
+# default, CERT_MANAGER_PLUGIN_* in the [env] of mise.toml (also bundled in the Desktop app).
 FROM --platform=$BUILDPLATFORM alpine:3.21 AS plugins-downloader
+ARG CERT_MANAGER_PLUGIN_VERSION
+ARG CERT_MANAGER_PLUGIN_SHA256
 RUN apk add --no-cache wget
-RUN mkdir -p /plugins && \
-    wget -qO- https://github.com/headlamp-k8s/plugins/releases/download/cert-manager-0.1.0/headlamp-k8s-cert-manager-0.1.0.tar.gz \
-    | tar xz -C /plugins/
+RUN set -eu; \
+    version="${CERT_MANAGER_PLUGIN_VERSION:?build-arg-required}"; \
+    wget -qO /tmp/cert-manager.tar.gz \
+      "https://github.com/headlamp-k8s/plugins/releases/download/cert-manager-$version/headlamp-k8s-cert-manager-$version.tar.gz"; \
+    echo "${CERT_MANAGER_PLUGIN_SHA256:?build-arg-required}  /tmp/cert-manager.tar.gz" | sha256sum -c -; \
+    mkdir -p /plugins; \
+    tar xzf /tmp/cert-manager.tar.gz -C /plugins/; \
+    rm /tmp/cert-manager.tar.gz
 
 # The bundles are plain JavaScript, so both plugin stages run on the build platform
 # (no QEMU) and every target platform reuses the same /out/<plugin>/{main.js,package.json}.

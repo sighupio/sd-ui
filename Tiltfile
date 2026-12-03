@@ -4,13 +4,23 @@ registry_url = 'localhost:5000/headlamp-sd:dev'
 headlamp_version = os.getenv('HEADLAMP_VERSION', '')
 if not headlamp_version:
   fail('HEADLAMP_VERSION is not set: start Tilt with `mise run dev`')
+# cert-manager plugin version and archive SHA-256, from the [env] of mise.toml too
+cert_manager_plugin_version = os.getenv('CERT_MANAGER_PLUGIN_VERSION', '')
+cert_manager_plugin_sha256 = os.getenv('CERT_MANAGER_PLUGIN_SHA256', '')
+if not cert_manager_plugin_version or not cert_manager_plugin_sha256:
+  fail('CERT_MANAGER_PLUGIN_VERSION/CERT_MANAGER_PLUGIN_SHA256 are not set: start Tilt with `mise run dev`')
 
 docker_build(
   ref=registry_url,
   context='.',
   dockerfile='Dockerfile',
   # Package the dist/main.js built on the host (`npm run build`) instead of compiling in Docker
-  build_args={'PLUGINS_SOURCE': 'local', 'HEADLAMP_VERSION': headlamp_version},
+  build_args={
+    'PLUGINS_SOURCE': 'local',
+    'HEADLAMP_VERSION': headlamp_version,
+    'CERT_MANAGER_PLUGIN_VERSION': cert_manager_plugin_version,
+    'CERT_MANAGER_PLUGIN_SHA256': cert_manager_plugin_sha256,
+  },
   only=['plugins/'],
   ignore=[
     'plugins/*/node_modules',

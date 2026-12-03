@@ -38,12 +38,19 @@ jq = "1.8.1"
 yq = "4.33.3"
 # Multi-arch image build (`mise run image-build`); Drone links it as the docker CLI plugin
 "aqua:docker/buildx" = "0.38.1"
+# Zips the Windows desktop app inside a folder (`mise run desktop-build`)
+7zip = "26.06"
 
 [env]
 # Headlamp version: the base image tag (registry.sighup.io/fury/headlamp) and the tag the
 # Desktop app is built from. Single source of truth: the image builds (image-build, Tilt,
 # onprem:image, CI) and desktop-build read it from here. Bump it here only.
 HEADLAMP_VERSION = "v0.46.0"
+# Upstream cert-manager Headlamp plugin (headlamp-k8s/plugins release cert-manager-<version>)
+# and the SHA-256 of its archive, bundled in the image and in the Desktop app. Single source of
+# truth: the image builds and desktop-build read them from here. Bump both together.
+CERT_MANAGER_PLUGIN_VERSION = "0.1.0"
+CERT_MANAGER_PLUGIN_SHA256 = "87acdab62a7e36c9826fdfc6169048245af0d026d4af3e2b759b15a7baa42580"
 # Kind dev environment: exports HOST_IP and NIP_DOMAIN (from host-ip.txt, e.g.
 # 10-250-250-137.nip.io), KUBECONFIG (dev/kind/state/kubeconfig) and the KIND_* paths.
 _.source = "./dev/kind/env.sh"

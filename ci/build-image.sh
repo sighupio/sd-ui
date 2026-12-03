@@ -11,6 +11,8 @@
 #   SHA        commit of the build     (default git rev-parse HEAD)
 #   PUSH       true to push            (default false; requires TAG and a registry login)
 #   HEADLAMP_VERSION  Headlamp base image tag (required: the [env] of mise.toml, set by `mise run`)
+#   CERT_MANAGER_PLUGIN_VERSION, CERT_MANAGER_PLUGIN_SHA256
+#                     cert-manager plugin and its archive SHA-256 (required: the [env] of mise.toml)
 #
 # Without PUSH, a single-platform build (e.g. PLATFORMS=linux/arm64) is loaded into the local
 # Docker; a multi-platform one only checks that the image builds.
@@ -34,10 +36,12 @@ SHA="${SHA:-$(git -C "$PROJECT_DIR" rev-parse HEAD)}"
 PUSH="${PUSH:-false}"
 HEADLAMP_VERSION="${HEADLAMP_VERSION:-}"
 
-if [ -z "$HEADLAMP_VERSION" ]; then
-  echo "HEADLAMP_VERSION not set: run through \`mise run image-build\` (the [env] of mise.toml)" >&2
-  exit 1
-fi
+for var in HEADLAMP_VERSION CERT_MANAGER_PLUGIN_VERSION CERT_MANAGER_PLUGIN_SHA256; do
+  if [ -z "${!var:-}" ]; then
+    echo "$var not set: run through \`mise run image-build\` (the [env] of mise.toml)" >&2
+    exit 1
+  fi
+done
 if [ "$PUSH" = "true" ] && [ -z "$TAG" ]; then
   echo "PUSH=true requires TAG: only version tags are published" >&2
   exit 1
@@ -47,6 +51,8 @@ args=(
   --platform "$PLATFORMS"
   --pull
   --build-arg "HEADLAMP_VERSION=$HEADLAMP_VERSION"
+  --build-arg "CERT_MANAGER_PLUGIN_VERSION=$CERT_MANAGER_PLUGIN_VERSION"
+  --build-arg "CERT_MANAGER_PLUGIN_SHA256=$CERT_MANAGER_PLUGIN_SHA256"
   --label "org.opencontainers.image.source=https://github.com/sighupio/sd-ui"
   --label "org.opencontainers.image.revision=$SHA"
 )

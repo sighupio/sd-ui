@@ -27,9 +27,12 @@ fi
 
 TAG="dev-$(date +%Y%m%d%H%M%S)"
 PUSH_REF="localhost:${ONPREM_REGISTRY_PORT}/sd-ui:${TAG}"
-# HEADLAMP_VERSION: from the [env] of mise.toml (run through `mise run onprem:image`)
+# HEADLAMP_VERSION and CERT_MANAGER_PLUGIN_*: from the [env] of mise.toml (run through `mise run onprem:image`)
 docker buildx build --platform linux/arm64 --build-arg PLUGINS_SOURCE=local \
-  --build-arg HEADLAMP_VERSION="${HEADLAMP_VERSION:?HEADLAMP_VERSION not set: run mise run onprem:image}" -t "$PUSH_REF" --push "$PROJECT_DIR"
+  --build-arg HEADLAMP_VERSION="${HEADLAMP_VERSION:?HEADLAMP_VERSION not set: run mise run onprem:image}" \
+  --build-arg CERT_MANAGER_PLUGIN_VERSION="${CERT_MANAGER_PLUGIN_VERSION:?CERT_MANAGER_PLUGIN_VERSION not set: run mise run onprem:image}" \
+  --build-arg CERT_MANAGER_PLUGIN_SHA256="${CERT_MANAGER_PLUGIN_SHA256:?CERT_MANAGER_PLUGIN_SHA256 not set: run mise run onprem:image}" \
+  -t "$PUSH_REF" --push "$PROJECT_DIR"
 
 mkdir -p "$STATE_DIR"
 cat > "$STATE_DIR/image.env" <<EOF

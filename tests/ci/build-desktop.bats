@@ -4,9 +4,9 @@
 # license that can be found in the LICENSE file.
 
 # Unit tests of ci/build-desktop.sh. The script runs in a throwaway copy of the project
-# (it builds into <project>/.build/) with git and npm replaced by stubs that log their
-# arguments; `npm run package` writes empty packages named from the build manifest, like
-# electron-builder. No network, Go or Headlamp checkout is needed; node writes the manifest.
+# (it builds into <project>/.build/) with git, npm, 7zz and Headlamp's tsx replaced by stubs
+# that log their arguments; `npm run package` writes empty packages named from the build
+# manifest, like electron-builder, and setup-plugins.ts replaces .plugins/ with cert-manager. No network, Go or Headlamp checkout is needed; node writes the manifest.
 
 bats_require_minimum_version 1.5.0
 
@@ -27,9 +27,20 @@ setup() {
   echo "// theme" > "$PROJECT/plugins/headlamp-reevo-theme/main.js"
   echo '{"name": "headlamp-reevo-theme"}' > "$PROJECT/plugins/headlamp-reevo-theme/package.json"
 
+  export CERT_MANAGER_PLUGIN_VERSION=0.1.0 CERT_MANAGER_PLUGIN_SHA256=abc123
+
   STUBS="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$STUBS"
-  # git clone creates a checkout with Headlamp's manifest; git describe --exact-match prints
+  # Headlamp's node_modules/.bin/tsx running scripts/setup-plugins.ts (from app/)
+  cat > "$STUBS/tsx" <<'EOF'
+#!/usr/bin/env bash
+echo "tsx $* (in ${PWD##*/})" >> "$CALLS"
+echo "setup-plugins HEADLAMP_BUILD_MANIFEST=$HEADLAMP_BUILD_MANIFEST" >> "$CALLS"
+rm -rf ../.plugins
+mkdir -p ../.plugins/cert-manager
+echo '{"name": "@headlamp-k8s/cert-manager"}' > ../.plugins/cert-manager/package.json
+EOF
+  # git clone creates a checkout with Headlamp's manifest and tsx; git describe --exact-match prints
   # $STUB_DESCRIBE (the tag of the checkout), any other describe the sd-ui version
   cat > "$STUBS/git" <<'EOF'
 #!/usr/bin/env bash
@@ -37,7 +48,8 @@ echo "git $*" >> "$CALLS"
 case " $* " in
   *" clone "*)
     dest="${*: -1}"
-    mkdir -p "$dest/app" "$dest/frontend"
+    mkdir -p "$dest/app" "$dest/frontend" "$dest/node_modules/.bin"
+    cp "$(dirname "$0")/tsx" "$dest/node_modules/.bin/tsx"
     echo '{"plugins": [{"name": "app-catalog"}], "commandSets": {"minikube": []}}' > "$dest/app/app-build-manifest.json"
     ;;
   *" --exact-match "*) [ -n "${STUB_DESCRIBE:-}" ] && echo "$STUB_DESCRIBE" ;;
@@ -68,10 +80,16 @@ for arg in "$@"; do
       package linux x64 tar.gz; package linux arm64 tar.gz
       touch dist/headlamp_0.0.0-1_amd64.deb
       ;;
-    --win) package win x64 zip; package win x64 zip.blockmap ;;
+    --win) mkdir -p dist/win-unpacked && touch dist/win-unpacked/Headlamp.exe ;;
     --mac) package mac x64 zip; package mac arm64 zip ;;
   esac
 done
+EOF
+  # 7zz a -tzip ... <zip> <folder>: the zip lists the files of the folder
+  cat > "$STUBS/7zz" <<'EOF'
+#!/usr/bin/env bash
+echo "7zz $* (in ${PWD##*/})" >> "$CALLS"
+(cd "${*: -1}/.." && find "${*: -1}" -type f) > "${*: -2:1}"
 EOF
   chmod +x "$STUBS"/*
   export PATH="$STUBS:$PATH" CALLS
@@ -79,7 +97,8 @@ EOF
 
 # A checkout of the current Headlamp version, with its manifest
 reuse_checkout() {
-  mkdir -p "$HEADLAMP_DIR/app" "$HEADLAMP_DIR/frontend"
+  mkdir -p "$HEADLAMP_DIR/app" "$HEADLAMP_DIR/frontend" "$HEADLAMP_DIR/node_modules/.bin"
+  cp "$STUBS/tsx" "$HEADLAMP_DIR/node_modules/.bin/tsx"
   echo '{"plugins": [], "commandSets": {}}' > "$HEADLAMP_DIR/app/app-build-manifest.json"
   export STUB_DESCRIBE=v1.2.3
 }
@@ -139,12 +158,14 @@ build() {
   [ ! -f "$HEADLAMP_DIR/marker" ]
 }
 
-@test "only the SD plugins and the theme are bundled" {
+@test "the plugins of the image are bundled: cert-manager, the SD plugins and the theme" {
   reuse_checkout
   mkdir -p "$HEADLAMP_DIR/.plugins/app-catalog"
   build DESKTOP_PLATFORMS=linux
   [ "$status" -eq 0 ]
-  [ "$(ls "$HEADLAMP_DIR/.plugins")" = "$(printf '%s\n' headlamp-reevo-theme sd-core sd-logs)" ]
+  [ "$(ls "$HEADLAMP_DIR/.plugins")" = "$(printf '%s\n' cert-manager headlamp-reevo-theme sd-core sd-logs)" ]
+  grep -qx "tsx ./scripts/setup-plugins.ts (in app)" "$CALLS"
+  grep -qx "setup-plugins HEADLAMP_BUILD_MANIFEST=$PROJECT/.build/sd-ui-build-manifest.json" "$CALLS"
   for name in sd-core sd-logs headlamp-reevo-theme; do
     [ -f "$HEADLAMP_DIR/.plugins/$name/main.js" ]
     [ -f "$HEADLAMP_DIR/.plugins/$name/package.json" ]
@@ -162,20 +183,20 @@ build() {
   run ! grep -q "npm run package" "$CALLS"
 }
 
-@test "the manifest is Headlamp's one with our targets and names, no plugins, no update check" {
+@test "the manifest is Headlamp's one with our targets and names, cert-manager, no update check" {
   build DESKTOP_PLATFORMS=linux
   [ "$status" -eq 0 ]
   manifest="$PROJECT/.build/sd-ui-build-manifest.json"
   grep -qx "HEADLAMP_BUILD_MANIFEST=$manifest" "$CALLS"
   m() { node -p "JSON.stringify(require('$manifest')$1)"; }
-  [ "$(m .plugins)" = '[]' ]
+  [ "$(m .plugins)" = '[{"name":"cert-manager","packageName":"@headlamp-k8s/cert-manager","archive":"https://github.com/headlamp-k8s/plugins/releases/download/cert-manager-0.1.0/headlamp-k8s-cert-manager-0.1.0.tar.gz","sha256":"abc123"}]' ]
   [ "$(m .checkForUpdates)" = 'false' ]
   # electron-builder macros, not shell variables
   # shellcheck disable=SC2016
   [ "$(m .product.artifactName)" = '"sd-ui-desktop-v2.0.0-${os}-${arch}.${ext}"' ]
   [ "$(m .commandSets)" = '{"minikube":[]}' ]
   [ "$(m .targets.linux)" = '[{"target":"AppImage","arch":["x64","arm64"]},{"target":"tar.gz","arch":["x64","arm64"]},{"target":"deb","arch":["x64"]}]' ]
-  [ "$(m .targets.win)" = '[{"target":"zip","arch":["x64"]}]' ]
+  [ "$(m .targets.win)" = '[{"target":"dir","arch":["x64"]}]' ]
   [ "$(m .targets.mac)" = '[{"target":"zip","arch":["x64","arm64"]}]' ]
 }
 
@@ -186,11 +207,12 @@ build() {
   [ -f "$OUTPUT_DIR/sd-ui-desktop-v9.9.9-1-gabcdef0-mac-arm64.zip" ]
 }
 
-@test "the frontend is built, then the requested platforms are packaged" {
+@test "the plugins are set up, the frontend is built, then the requested platforms are packaged" {
   build DESKTOP_PLATFORMS="mac linux"
   [ "$status" -eq 0 ]
-  [ "$(grep '^npm ' "$CALLS")" = "$(printf '%s\n' \
+  [ "$(grep -E '^(npm|tsx) ' "$CALLS")" = "$(printf '%s\n' \
     'npm ci (in headlamp-desktop)' 'npm ci (in frontend)' 'npm ci (in app)' \
+    'tsx ./scripts/setup-plugins.ts (in app)' \
     'npm run frontend:build (in headlamp-desktop)' 'npm run package -- --mac --linux (in app)')" ]
 }
 
@@ -216,4 +238,37 @@ build() {
   build DESKTOP_PLATFORMS=linux
   [ "$status" -eq 1 ]
   [[ "$output" == *"missing package: sd-ui-desktop-v2.0.0-linux-x64.deb"* ]]
+}
+
+@test "the Windows app is zipped inside a folder named like the zip" {
+  build DESKTOP_PLATFORMS=win
+  [ "$status" -eq 0 ]
+  grep -qx "7zz a -tzip -mx=7 -bso0 -bsp0 $OUTPUT_DIR/sd-ui-desktop-v2.0.0-win-x64.zip sd-ui-desktop-v2.0.0-win-x64 (in dist)" "$CALLS"
+  [ "$(cat "$OUTPUT_DIR/sd-ui-desktop-v2.0.0-win-x64.zip")" = "sd-ui-desktop-v2.0.0-win-x64/Headlamp.exe" ]
+}
+
+@test "Windows without 7zz is refused before building" {
+  rm "$STUBS/7zz"
+  run env PATH="$STUBS:/usr/bin:/bin" HEADLAMP_VERSION=v1.2.3 TAG=v2.0.0 DESKTOP_PLATFORMS="linux win" "$PROJECT/ci/build-desktop.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"7zz not found"* ]]
+  [ ! -e "$CALLS" ]
+}
+
+@test "without Windows, 7zz is not needed" {
+  rm "$STUBS/7zz"
+  build DESKTOP_PLATFORMS="linux mac"
+  [ "$status" -eq 0 ]
+}
+
+@test "missing CERT_MANAGER_PLUGIN_VERSION is refused" {
+  run env -u CERT_MANAGER_PLUGIN_VERSION HEADLAMP_VERSION=v1.2.3 TAG=v2.0.0 "$PROJECT/ci/build-desktop.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CERT_MANAGER_PLUGIN_VERSION not set"* ]]
+}
+
+@test "empty CERT_MANAGER_PLUGIN_SHA256 is refused" {
+  build CERT_MANAGER_PLUGIN_SHA256=
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CERT_MANAGER_PLUGIN_SHA256 not set"* ]]
 }

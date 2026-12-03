@@ -3,22 +3,25 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 
-# Build the Headlamp desktop app with the SD plugins bundled, for Linux, Windows and macOS.
+# Build the Headlamp desktop app for Linux, Windows and macOS, with the plugins of the image:
+# the SD plugins, headlamp-reevo-theme and the upstream cert-manager plugin.
 #   DESKTOP_PLATFORMS  platforms to build, space separated  (default "linux win mac")
 #   TAG                version in the file names            (default git describe of HEAD)
 #   HEADLAMP_VERSION   Headlamp tag the app is built from (required: the [env] of mise.toml,
 #                      set by `mise run`)
+#   CERT_MANAGER_PLUGIN_VERSION, CERT_MANAGER_PLUGIN_SHA256
+#                      cert-manager plugin and its archive SHA-256 (required: the [env] of mise.toml)
 #
 # Output, in .build/desktop/:
 #   linux  sd-ui-desktop-<TAG>-linux-{x64,arm64}.{AppImage,tar.gz}, sd-ui-desktop-<TAG>-linux-x64.deb
-#   win    sd-ui-desktop-<TAG>-win-x64.zip
+#   win    sd-ui-desktop-<TAG>-win-x64.zip (the app inside a folder of the same name)
 #   mac    sd-ui-desktop-<TAG>-mac-{x64,arm64}.zip
 # Everything is cross-built on Linux x86_64 and unsigned: no dmg (it needs macOS), no Windows
 # installer (it needs wine) and no code signing.
 #
-# Needs Go, Node.js and make, and the plugins built (`mise run plugins-build`, a dependency of
-# `desktop-build`). Headlamp is cloned into .build/headlamp-desktop/; the first run also
-# installs its dependencies.
+# Needs Go, Node.js, make and, for Windows, 7-Zip (7zz), and the plugins built
+# (`mise run plugins-build`, a dependency of `desktop-build`). Headlamp is cloned into
+# .build/headlamp-desktop/.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,14 +29,15 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 HEADLAMP_DIR="$PROJECT_DIR/.build/headlamp-desktop"
 OUTPUT_DIR="$PROJECT_DIR/.build/desktop"
 MANIFEST="$PROJECT_DIR/.build/sd-ui-build-manifest.json"
-HEADLAMP_VERSION="${HEADLAMP_VERSION:-}"
 DESKTOP_PLATFORMS="${DESKTOP_PLATFORMS:-linux win mac}"
 TAG="${TAG:-$(git -C "$PROJECT_DIR" describe --tags --always --dirty)}"
 
-if [ -z "$HEADLAMP_VERSION" ]; then
-  echo "HEADLAMP_VERSION not set: run through \`mise run desktop-build\` (the [env] of mise.toml)" >&2
-  exit 1
-fi
+for var in HEADLAMP_VERSION CERT_MANAGER_PLUGIN_VERSION CERT_MANAGER_PLUGIN_SHA256; do
+  if [ -z "${!var:-}" ]; then
+    echo "$var not set: run through \`mise run desktop-build\` (the [env] of mise.toml)" >&2
+    exit 1
+  fi
+done
 if [ -z "$TAG" ]; then
   echo "TAG is empty and git describe found no commit" >&2
   exit 1
@@ -58,6 +62,10 @@ if [ ${#builder_args[@]} -eq 0 ]; then
   echo "DESKTOP_PLATFORMS is empty (linux, win, mac)" >&2
   exit 1
 fi
+if [[ " ${builder_args[*]} " == *" --win "* ]] && ! command -v 7zz >/dev/null; then
+  echo "7zz not found: the Windows package needs 7-Zip (7zip in mise.toml)" >&2
+  exit 1
+fi
 
 # A clone of another Headlamp version (HEADLAMP_VERSION bumped since the last build): re-clone
 if [ -d "$HEADLAMP_DIR" ] && [ "$(git -C "$HEADLAMP_DIR" describe --tags --exact-match 2>/dev/null)" != "$HEADLAMP_VERSION" ]; then
@@ -74,30 +82,24 @@ else
   git -C "$HEADLAMP_DIR" reset --hard --quiet
 fi
 
-# Headlamp loads the bundled plugins from .plugins/. Its own setup (app:prepare) would replace
-# them with the upstream catalog plugins, so it is not run: only the SD plugins and the theme.
-echo "=== Copying SD plugins ==="
-rm -rf "$HEADLAMP_DIR/.plugins"
-mkdir -p "$HEADLAMP_DIR/.plugins"
-for dir in "$PROJECT_DIR"/plugins/sd-*/ "$PROJECT_DIR/plugins/headlamp-reevo-theme/"; do
-  name=$(basename "$dir")
-  main="$dir/dist/main.js"
-  # headlamp-reevo-theme is pre-built, with a flat structure
-  [ "$name" != headlamp-reevo-theme ] || main="$dir/main.js"
-  mkdir -p "$HEADLAMP_DIR/.plugins/$name"
-  cp "$main" "$HEADLAMP_DIR/.plugins/$name/main.js"
-  cp "$dir/package.json" "$HEADLAMP_DIR/.plugins/$name/package.json"
-done
-
 # Our build manifest (HEADLAMP_BUILD_MANIFEST): Headlamp's own one with our package targets and
-# file names, no upstream plugins and no update check (it points at the upstream releases).
+# file names, the upstream plugins of the image (instead of Headlamp's catalog ones) and no
+# update check (it points at the upstream releases).
 echo "=== Writing the build manifest ==="
-node - "$HEADLAMP_DIR/app/app-build-manifest.json" "$MANIFEST" "$TAG" <<'EOF'
+node - "$HEADLAMP_DIR/app/app-build-manifest.json" "$MANIFEST" "$TAG" \
+  "$CERT_MANAGER_PLUGIN_VERSION" "$CERT_MANAGER_PLUGIN_SHA256" <<'EOF'
 const fs = require('fs');
-const [source, destination, tag] = process.argv.slice(2);
+const [source, destination, tag, certManagerVersion, certManagerSha256] = process.argv.slice(2);
 const manifest = JSON.parse(fs.readFileSync(source, 'utf8'));
 delete manifest.$schema;
-manifest.plugins = [];
+manifest.plugins = [
+  {
+    name: 'cert-manager',
+    packageName: '@headlamp-k8s/cert-manager',
+    archive: `https://github.com/headlamp-k8s/plugins/releases/download/cert-manager-${certManagerVersion}/headlamp-k8s-cert-manager-${certManagerVersion}.tar.gz`,
+    sha256: certManagerSha256,
+  },
+];
 manifest.checkForUpdates = false;
 manifest.product = { ...manifest.product, artifactName: `sd-ui-desktop-${tag}-\${os}-\${arch}.\${ext}` };
 manifest.targets = {
@@ -106,7 +108,8 @@ manifest.targets = {
     { target: 'tar.gz', arch: ['x64', 'arm64'] },
     { target: 'deb', arch: ['x64'] },
   ],
-  win: [{ target: 'zip', arch: ['x64'] }],
+  // A plain folder: zipped below, inside a folder (electron-builder zips it without one)
+  win: [{ target: 'dir', arch: ['x64'] }],
   mac: [{ target: 'zip', arch: ['x64', 'arm64'] }],
 };
 fs.writeFileSync(destination, JSON.stringify(manifest, null, 2) + '\n');
@@ -117,6 +120,22 @@ cd "$HEADLAMP_DIR"
 npm ci
 (cd frontend && npm ci)
 (cd app && npm ci)
+
+# Headlamp's plugin setup (the second half of app:prepare) replaces .plugins/ with the plugins
+# of the manifest, checking each archive against its SHA-256; then the SD plugins are added.
+echo "=== Downloading the upstream plugins ==="
+(cd app && HEADLAMP_BUILD_MANIFEST="$MANIFEST" ../node_modules/.bin/tsx ./scripts/setup-plugins.ts)
+
+echo "=== Copying SD plugins ==="
+for dir in "$PROJECT_DIR"/plugins/sd-*/ "$PROJECT_DIR/plugins/headlamp-reevo-theme/"; do
+  name=$(basename "$dir")
+  main="$dir/dist/main.js"
+  # headlamp-reevo-theme is pre-built, with a flat structure
+  [ "$name" != headlamp-reevo-theme ] || main="$dir/main.js"
+  mkdir -p ".plugins/$name"
+  cp "$main" ".plugins/$name/main.js"
+  cp "$dir/package.json" ".plugins/$name/package.json"
+done
 
 echo "=== Building the Headlamp frontend ==="
 npm run frontend:build
@@ -137,6 +156,12 @@ for suffix in "${expected[@]}"; do
   file="sd-ui-desktop-$TAG-$suffix"
   source="app/dist/$file"
   case "$suffix" in
+    win-x64.zip)
+      rm -rf "app/dist/${file%.zip}"
+      mv app/dist/win-unpacked "app/dist/${file%.zip}"
+      (cd app/dist && 7zz a -tzip -mx=7 -bso0 -bsp0 "$OUTPUT_DIR/$file" "${file%.zip}")
+      continue
+      ;;
     linux-x64.deb) source=$(find app/dist -maxdepth 1 -name '*_amd64.deb' | head -n 1) ;;
     linux-x64.AppImage) source="app/dist/sd-ui-desktop-$TAG-linux-x86_64.AppImage" ;;
   esac
