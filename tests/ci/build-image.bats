@@ -11,8 +11,14 @@ setup() {
   SHA="0123456789abcdef0123456789abcdef01234567"
 }
 
+@test "PUSH=true without REGISTRY is refused" {
+  run env -u REGISTRY PUSH=true TAG=v1.2.3 SHA="$SHA" HEADLAMP_VERSION=v0.0.0 "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"PUSH=true requires REGISTRY"* ]]
+}
+
 @test "PUSH=true without TAG is refused" {
-  run env PUSH=true TAG= SHA="$SHA" HEADLAMP_VERSION=v0.0.0 "$SCRIPT"
+  run env PUSH=true TAG= REGISTRY=registry.example.com SHA="$SHA" HEADLAMP_VERSION=v0.0.0 "$SCRIPT"
   [ "$status" -eq 1 ]
   [[ "$output" == *"PUSH=true requires TAG"* ]]
 }

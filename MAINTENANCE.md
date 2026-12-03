@@ -21,7 +21,7 @@ Tags must match `vX.Y.Z` (stable) or `vX.Y.Z-rc.N` (release candidate).
 Besides the `lint` and `image` pipelines that run on every push (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md#ci-checks)), a tag also:
 
 1. **Checks the release notes** (`lint` pipeline): `docs/releases/vX.Y.Z.md` must exist (`fury-release-notes-plugin`).
-2. **Builds & pushes the image** (`mise run image-push`): assembles the Headlamp image with all plugins for `linux/amd64` and `linux/arm64` in a single multi-arch build and pushes it to `registry.sighup.io/fury/sd-ui`. CVE scanning and patching happen downstream in [container-image-sync](https://github.com/sighupio/container-image-sync), which publishes `registry.sighup.io/fury-secured/sd-ui`.
+2. **Builds & pushes the image** (`mise run image-push`): assembles the Headlamp image with all plugins for `linux/amd64` and `linux/arm64` in a single multi-arch build and pushes it to `<REGISTRY>/fury/sd-ui`, where `REGISTRY` is the Drone secret (`registry.sighup.io`). CVE scanning and patching happen downstream in [container-image-sync](https://github.com/sighupio/container-image-sync), which publishes `registry.sighup.io/fury-secured/sd-ui`.
 3. **Creates the GitHub Release** (`release` pipeline): created from the tag.
 
 | You push        | Image tags                           | GitHub Release                          |
@@ -31,7 +31,11 @@ Besides the `lint` and `image` pipelines that run on every push (see [`docs/CONT
 
 Release notes: `docs/releases/vX.Y.Z.md` is the release body, as it is, for the release and its release candidates (`fury-release-notes-plugin`, as in the other SIGHUP repositories).
 
-The pipelines need these Drone repository secrets: `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` (push to `registry.sighup.io`), `github_token` (GitHub Release).
+The pipelines need these Drone repository secrets:
+
+- `REGISTRY`: the target registry host, `registry.sighup.io`. The image is pushed to `<REGISTRY>/fury/sd-ui`.
+- `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`: an account with push on `fury/sd-ui` in that registry.
+- `GITHUB_TOKEN`: GitHub Release.
 
 ## Bumping Headlamp
 

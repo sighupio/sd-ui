@@ -4,7 +4,8 @@
 # license that can be found in the LICENSE file.
 
 # Build the multi-arch sd-ui image with docker buildx; push it only with PUSH=true.
-#   IMAGE      image repository        (default registry.sighup.io/fury/sd-ui)
+#   REGISTRY   registry host           (default registry.sighup.io; required with PUSH=true)
+#              the image is <REGISTRY>/fury/sd-ui
 #   PLATFORMS  target platforms        (default linux/amd64,linux/arm64)
 #   TAG        git tag being released  (default empty: a branch build)
 #   SHA        commit of the build     (default git rev-parse HEAD)
@@ -21,7 +22,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-IMAGE="${IMAGE:-registry.sighup.io/fury/sd-ui}"
+# A push goes only to an explicit REGISTRY (the REGISTRY secret in CI), never to the default.
+[ "${PUSH:-false}" != "true" ] || [ -n "${REGISTRY:-}" ] || {
+  echo "PUSH=true requires REGISTRY: the target registry host" >&2
+  exit 1
+}
+IMAGE="${REGISTRY:-registry.sighup.io}/fury/sd-ui"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 TAG="${TAG:-}"
 SHA="${SHA:-$(git -C "$PROJECT_DIR" rev-parse HEAD)}"

@@ -207,6 +207,9 @@ steps:
     depends_on:
       - prepare
     environment:
+      # Target registry host, e.g. registry.sighup.io (image: <REGISTRY>/fury/sd-ui)
+      REGISTRY:
+        from_secret: REGISTRY
       REGISTRY_USERNAME:
         from_secret: REGISTRY_USERNAME
       REGISTRY_PASSWORD:
@@ -219,7 +222,7 @@ steps:
     commands:
       - mkdir -p /root/.docker/cli-plugins
       - ln -sf "$(mise which docker-cli-plugin-docker-buildx)" /root/.docker/cli-plugins/docker-buildx
-      - printf '%s' "$${REGISTRY_PASSWORD}" | docker login registry.sighup.io -u "$${REGISTRY_USERNAME}" --password-stdin
+      - printf '%s' "$${REGISTRY_PASSWORD}" | docker login "$${REGISTRY}" -u "$${REGISTRY_USERNAME}" --password-stdin
       - TAG="$${DRONE_TAG}" SHA="$${DRONE_COMMIT_SHA}" mise run image-push
     when:
       ref:
@@ -261,7 +264,7 @@ steps:
       - prepare-release-notes
     settings:
       api_key:
-        from_secret: github_token
+        from_secret: GITHUB_TOKEN
       prerelease: true
       overwrite: true
       title: "Preview ${DRONE_TAG}"
@@ -278,7 +281,7 @@ steps:
       - prepare-release-notes
     settings:
       api_key:
-        from_secret: github_token
+        from_secret: GITHUB_TOKEN
       prerelease: false
       overwrite: true
       title: "Release ${DRONE_TAG}"

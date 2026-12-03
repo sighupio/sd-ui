@@ -264,14 +264,14 @@ run = "bats -t tests/ci"
 
 [tasks.image-build]
 description = "build the sd-ui image with docker buildx (multi-arch by default), without pushing"
-# Env: IMAGE, PLATFORMS, TAG, SHA, see ci/build-image.sh. Headlamp base image tag from
+# Env: REGISTRY, PLATFORMS, TAG, SHA, see ci/build-image.sh. Headlamp base image tag from
 # HEADLAMP_VERSION ([env] above). A single platform (PLATFORMS=linux/arm64) is also loaded
 # into the local Docker.
 run = "./ci/build-image.sh"
 
 [tasks.image-push]
 description = "build and push the multi-arch sd-ui image of a version tag (TAG required)"
-# Requires a `docker login` to the registry. Image tags: ci/image-tags.sh.
+# Requires REGISTRY (the target registry host) and a `docker login` to it. Image tags: ci/image-tags.sh.
 env = { PUSH = "true" }
 run = "./ci/build-image.sh"
 
