@@ -150,11 +150,15 @@ sd-core links do not depend on it: their URLs come from the `links` list of `hea
 
 ## Tracing / Ingress
 
-- **tracing** (`none`, `tempo`): only sd-core consumes it, showing the MinIO link when the distribution renders it (`tempo` with the `minio` backend).
-- **ingress** nginx/haproxy `single`/`dual`: Headlamp + example ingresses hardcode
-  `ingressClassName: nginx`. ⚠️ On a `haproxy`-only cluster the class must be changed;
-  `none` means no ingress (Headlamp needs alternative access). sd-core links come from
-  `headlamp/sd-spec`, so link display is class-agnostic.
+- **tracing** (`none`, `tempo`): only sd-core consumes it, showing the MinIO link when the ingress exists.
+- **ingress** nginx/haproxy `single`/`dual`: the distribution sets the Headlamp Ingress
+  class (and Pomerium's, with `sso`) from its global ingress class: `nginx`, `internal`
+  (nginx `dual`), `haproxy`, `haproxy-internal` (haproxy `dual`), the BYOIC class, or
+  `infrastructureIngressController` when set. A `haproxy`-only cluster needs no change.
+  The standalone examples in `module-utilities/examples/` hardcode
+  `ingressClassName: nginx`: change it when deploying them on a `haproxy` cluster.
+  With no ingress controller at all the Headlamp Ingress gets an empty class (untested).
+  sd-core reads whatever host the ingress advertises, so link display is class-agnostic.
 
 ---
 
