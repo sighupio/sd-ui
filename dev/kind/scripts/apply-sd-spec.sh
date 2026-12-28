@@ -43,12 +43,15 @@ INFO_JSON="$(jq -n --argjson cfg "$CONFIG_JSON" --argjson kfd "$KFD_JSON" '
     | (if $mod == "auth" then $m.auth.baseDomain else $m.ingress.baseDomain end | resolve) as $base
     | { module: $mod, name: $name, url: ("https://" + (if $host != "" then $host else $prefix + $base end)) };
   # Kind always has a StorageClass, the storageClassAvailable check is always true. Backends
-  # default to minio, as in the distribution defaults
+  # default to minio, as in the distribution defaults.
+  # Kind deploys Gangplank with its own kustomize plugin instead of oidcKubernetesAuth: the
+  # plugin serves it on the same host, so it gets the same link
   def links($m):
     ((str($m.ingress.nginx.type) != "none") or (str($m.ingress.haproxy.type) != "none")
       or ($m.ingress.byoic.enabled // false)) as $hasAnyIngress
+    | (any($cfg.spec.plugins.kustomize[]?; .name == "gangplank")) as $gangplankPlugin
     | [
-      if $m.auth.oidcKubernetesAuth.enabled then link("auth"; "gangplank"; "gangplank."; "Gangplank") else empty end,
+      if $m.auth.oidcKubernetesAuth.enabled or $gangplankPlugin then link("auth"; "gangplank"; "gangplank."; "Gangplank") else empty end,
       if $hasAnyIngress then
         link("ingress"; "forecastle"; "directory."; "Forecastle"),
         (str($m.logging.type) as $t | if $t == "loki" or $t == "opensearch" then

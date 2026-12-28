@@ -160,7 +160,7 @@ The run exits non-zero on any `FAIL` or `XPASS`, so it is CI/e2e-ready.
 > Backend data paths are curl-testable. Pure-frontend behavior (the sd-loki-links
 > "View logs in Grafana"/"View logs in OpenSearch" button, sd-core landing links) is
 > **not** curl-tested; where relevant the harness asserts what the frontend depends on
-> (the `opensearch-dashboards` ingress, and the OSD index patterns the deep link
+> (the `opensearch-dashboards` ingress, the sd-spec links matching their ingress hosts, and the OSD index patterns the deep link
 > references) and notes the rest.
 
 ## Files
@@ -168,7 +168,7 @@ The run exits non-zero on any `FAIL` or `XPASS`, so it is CI/e2e-ready.
 - `tasks.toml` — mise task definitions (included from the root `mise.toml`).
 - `lib.sh` — shared helpers: token acquisition, `probe`, `render_furyctl`, `provision_cluster`, flavor detection, `record`/`summary`.
 - `validate.sh` — runner: logs in once, runs each `checks_<category>`, one aggregated summary.
-- `checks-monitoring.sh` / `checks-logging.sh` / `checks-policy.sh` — per-category `checks_<cat>()` with the flavor expectation tables.
+- `checks-auth.sh` / `checks-monitoring.sh` / `checks-logging.sh` / `checks-policy.sh` — per-category `checks_<cat>()` with the flavor expectation tables.
 - `../../dev/kind/furyctl.yaml.tmpl` — superset furyctl config; `envsubst` switches only the `${…_TYPE}` vars, header stripped on render.
 - `../../dev/kind/scripts/pomerium-login.sh` — obtains the `_pomerium` session cookie (headlamp mode), the sibling of `capsule-login.sh` (direct mode).
 

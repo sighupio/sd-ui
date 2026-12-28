@@ -498,7 +498,7 @@ We tried using `registerOverviewChartsProcessor` first, but it places components
 
 ### Service Links
 
-The links in the module table come from the `links` list of the `headlamp/sd-spec` ConfigMap: one `{module, name, url}` entry per infrastructure UI the distribution exposes through an ingress, rendered only when that ingress is. sd-core shows each link next to its module, and adds a row for a module it does not know, so a new module or UI needs a change in the distribution template only. A distribution version that does not render `links` shows no links. On Kind, `dev/kind/scripts/apply-sd-spec.sh` renders the same list from `dev/kind/furyctl.yaml`.
+The links in the module table come from the `links` list of the `headlamp/sd-spec` ConfigMap: one `{module, name, url}` entry per infrastructure UI the distribution exposes through an ingress, rendered only when that ingress is. sd-core shows each link next to its module, and adds a row for a module it does not know, so a new module or UI needs a change in the distribution template only. A distribution version that does not render `links` shows no links. On Kind, `dev/kind/scripts/apply-sd-spec.sh` renders the same list from `dev/kind/furyctl.yaml`. Kind installs Gangplank with its own kustomize plugin instead of `auth.oidcKubernetesAuth`, so the script also lists the Gangplank link when that plugin is in the config.
 
 ### Ingress Hosts in the Other Plugins
 

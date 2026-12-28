@@ -15,6 +15,8 @@ set -uo pipefail
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$LIB_DIR/lib.sh"
+# shellcheck source=checks-auth.sh
+source "$LIB_DIR/checks-auth.sh"
 # shellcheck source=checks-monitoring.sh
 source "$LIB_DIR/checks-monitoring.sh"
 # shellcheck source=checks-logging.sh
