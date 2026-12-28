@@ -27,7 +27,9 @@ config the running cluster is assumed to use:
 
 After the cluster is up, provisioning also **deploys Headlamp** the same way
 `mise run dev` does but batch-mode (`tilt ci`: build plugins → image → apply the
-dev overlay). Skip with `SKIP_HEADLAMP=1`.
+dev overlay). Skip with `SKIP_HEADLAMP=1`. The step is also skipped when a
+`headlamp` Deployment already exists, so a reused cluster keeps its current
+image: run `tilt ci` to rebuild it with the current plugins.
 
 **Transport (`PROBE_MODE`, default `headlamp`).** Validation drives the *full*
 runtime path — Pomerium (a `_pomerium` session obtained via `pomerium-login.sh`)
@@ -64,8 +66,9 @@ Capsule-CA sync, `users.ldif` group, demo-apps path, Headlamp overlay — but it
 set two different ways:
 
 - **`mise run up`** never renders: it applies `dev/kind/furyctl.yaml` as-is and
-  **auto-detects** `CAPSULE` from that file (`env.sh` looks for the Capsule Helm
-  chart). To run a no-Capsule cluster manually you edit `furyctl.yaml` yourself
+  **auto-detects** `CAPSULE` from that file (`dev/kind/scripts/detect-capsule.sh`
+  looks for the Capsule Helm chart; the Tiltfile does the same check inline). To
+  run a no-Capsule cluster manually you edit `furyctl.yaml` yourself
   (drop the Capsule Helm release + `capsule-rbac`/`tenants`/`capsule-proxy-ingress`,
   add the `oidc-rbac` plugin) — use the render below as the reference for that shape.
 - **The test harness** sets `CAPSULE` explicitly and *renders* the scenario:
@@ -97,7 +100,8 @@ mise run "test:scenario-no-capsule"   # render (CAPSULE=false) + provision + val
 
 ## Prerequisites
 
-- `curl`, `jq`, `python3`, `kubectl`, `envsubst`, `furyctl` (all via `mise install`).
+- `jq`, `yq`, `kubectl`, `furyctl`, `tilt` (via `mise install`).
+- `curl`, `python3`, `envsubst` on the host (not installed by mise).
 - A machine able to run the dev cluster (`host-ip.txt`, Docker, mise) — see the root README.
 
 Run from the repo root:
