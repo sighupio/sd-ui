@@ -28,7 +28,7 @@ If applicable, add screenshots to help explain your problem.
 ### Software versions
 Please complete the following information:
 
- - SD UI image tag: [e.g. v0.1.1]
+ - SD UI image tag: [e.g. v1.0.0]
  - SIGHUP Distribution version: [e.g. 1.36.0]
  - Cluster kind: [e.g. OnPremises, Immutable, KFDDistribution]
  - Login type: [e.g. token-auth, sso, sso with Capsule]

@@ -7,7 +7,7 @@ This document is for the SIGHUP Distribution UI maintainers. Here you will find 
 Releases are fully automated by the pipeline in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml) and are triggered by pushing a version tag.
 
 1. Be sure that the current state of the `main` branch is ready to be released.
-2. Write the release notes in `docs/releases/<tag>.md` (for example `docs/releases/v1.2.3.md`) and merge them into `main`.
+2. Write the release notes in `docs/releases/<tag>.md` (for example `docs/releases/v1.2.3.md`) and merge them into `main`. Changes merged since the last release are collected in `docs/releases/unreleased.md`: rename it to `docs/releases/<tag>.md`, replace the `vX.Y.Z` placeholders with the tag, and start a new `unreleased.md` for the next release.
 3. Tag `main` and push the tag:
    ```bash
    git tag v1.2.3

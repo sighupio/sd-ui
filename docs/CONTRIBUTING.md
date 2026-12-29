@@ -26,7 +26,7 @@ Every push, on any branch, runs the pipeline in [`.github/workflows/pipeline.yml
 
 1. **Discover plugins**: builds a matrix of every `plugins/sd-*` plugin.
 2. **Lint** (parallel, per plugin): `npm ci`, `npm run tsc`, `npm run lint`.
-   _(Unit tests are wired up but commented out until tests are added.)_
+   _(Plugins have unit tests (`npm run test`), but CI does not run them yet: the Test step is commented out.)_
 3. **Image**: builds the image with the `Dockerfile`, which compiles every plugin from source (`npm ci` + `npm run build`).
 
 A push only checks that every plugin lints and that the image builds; the image is published only for version tags. Your PR needs these checks green to be merged.

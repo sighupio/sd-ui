@@ -21,7 +21,7 @@ plugins/sd-example/
 │   ├── client.ts           # API client (optional)
 │   └── headlamp-plugin.d.ts # type reference (copy from any existing plugin)
 └── dist/
-    └── main.js             # built output (committed)
+    └── main.js             # built output (gitignored)
 ```
 
 ## Creating a New Plugin
@@ -129,8 +129,8 @@ Do **not** read the `furyctl-config` / `furyctl-kfd` secrets: they contain the w
 `furyctl.yaml`, which can include credentials. If a plugin needs a new field, add it explicitly
 to the distribution template.
 
-Copy `src/sdSpec.ts` from `sd-core` (it must stay identical in every plugin, checked by
-`mise run plugins-check-shared`) and read it with `useGet`:
+Copy `src/sdSpec.ts` and `src/sdSpec.test.ts` from `sd-core` (every plugin that has them must keep
+them identical, checked by `mise run plugins-check-shared`) and read the ConfigMap with `useGet`:
 
 ```typescript
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
@@ -216,13 +216,13 @@ npm run lint
 npm run build
 ```
 
-No `Dockerfile` change is needed: it builds every `plugins/sd-*` directory from source. Commit `src/`, `package.json` and `package-lock.json`; `dist/` is gitignored.
+No `Dockerfile` change is needed: it builds every `plugins/sd-*` directory from source. Commit `src/`, `package.json`, `package-lock.json` and `tsconfig.json`; `dist/` is gitignored.
 
 Tilt watches `plugins/*/dist/` and `plugins/*/package.json` (ignores node_modules, src, etc.) and rebuilds automatically.
 
 ## Adding RBAC for Capsule Users
 
-If your plugin needs to access resources outside the tenant (services/proxy, secrets, ingresses), add RBAC to `dev/kind/plugins/kustomize/capsule-rbac/rbac.yaml`:
+If your plugin needs to access resources outside the tenant (services/proxy, secrets, ingresses), add RBAC to `dev/kind/plugins/kustomize/capsule-rbac/rbac.yaml` (Capsule scenario, bound to the `capsule.clastix.io` group):
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -248,6 +248,9 @@ roleRef:
   kind: ClusterRole
   name: sd-my-proxy
 ```
+
+The Capsule-free scenario applies `dev/kind/plugins/kustomize/oidc-rbac/rbac.yaml` instead (bound to the
+`sd-ui-users` group): add the same grant there, e.g. to the `sd-ui-reader` / `sd-ui-service-proxy` ClusterRoles.
 
 Then apply: `mise run furyctl-apply`
 
